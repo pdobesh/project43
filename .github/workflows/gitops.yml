@@ -167,9 +167,11 @@ jobs:
           done
 
           pss=$(kubectl get ns monitoring -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')
-          [[ "$pss" == baseline ]] && ok "monitoring enforces Pod Security baseline" || fail "monitoring enforce=$pss"
-          ds=$(kubectl get ds -A -o jsonpath='{range .items[?(@.spec.template.spec.hostNetwork==true)]}{.metadata.namespace}{"\n"}{end}' | sort -u | tr '\n' ' ')
-          [[ "$ds" == "monitoring-node " ]] && ok "host access only in monitoring-node" || fail "hostNetwork DaemonSets in: $ds"
+          [[ "$pss" == restricted ]] && ok "monitoring enforces Pod Security restricted" || fail "monitoring enforce=$pss"
+          # kind's own network DaemonSet (kube-system/kindnet) uses hostNetwork too.
+          ds=$(kubectl get ds -A -o jsonpath='{range .items[?(@.spec.template.spec.hostNetwork==true)]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}' \
+            | grep -vx kube-system/kindnet | cut -d/ -f1 | sort -u | tr '\n' ' ')
+          [[ "$ds" == "monitoring-node " ]] && ok "host access only in monitoring-node (besides kindnet)" || fail "hostNetwork DaemonSets in: $ds"
 
           src=$(kubectl -n monitoring get deploy kps-grafana \
             -o jsonpath='{.spec.template.spec.containers[?(@.name=="grafana")].env[?(@.name=="GF_SECURITY_ADMIN_PASSWORD")].valueFrom.secretKeyRef.name}')
@@ -192,11 +194,6 @@ jobs:
             # shellcheck disable=SC2086
             [[ "$(can $denied)" == no ]] && ok "monitoring-reconciler denied: $denied" || fail "monitoring-reconciler allowed: $denied"
           done
-
-          # Information only: would the pods in monitoring also meet Pod Security
-          # "restricted"? (Warnings list the pods that would not.)
-          echo "-- dry run: enforce restricted on monitoring"
-          kubectl label --dry-run=server --overwrite ns monitoring pod-security.kubernetes.io/enforce=restricted 2>&1 || true
 
           # Scrape targets: wait until every active target has been scraped and is up.
           down=

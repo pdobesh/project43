@@ -189,8 +189,10 @@ and OCIRepository in `monitoring` only); kube-state-metrics has no `secrets` and
 `configmaps` collectors; `gitops` runs the stack in kind and checks pods, digests,
 Services, host access, Grafana's Secret and RBAC, scrape targets and the textfile
 collector. Left for later (security review, low): NetworkPolicies in `monitoring` and
-`app` (project42 PR 14 came after the copy), Pod Security `restricted` for `monitoring`
-(the gitops job prints a dry run), cosign verification of the Flux and chart images.
+`app` (project42 PR 14 came after the copy), cosign verification of the Flux and chart
+images, an allowlist instead of the deny-list for the HelmRelease values keys. The kind
+run showed that every pod in `monitoring` meets Pod Security `restricted`, so that
+namespace enforces `restricted` (not `baseline` as planned).
 
 Checkpoint: after 30 min idle only `Watchdog` (and `InfoInhibitor`) fire; all targets up;
 default dashboards have data; a test file in the textfile directory appears as a metric.
