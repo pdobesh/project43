@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The namespace comes from deploy/namespaces (via deploy/policy): Flux applies this
+# directory as the service account app-reconciler, which can only touch namespace app.
+resources:
+  - deployment.yaml
+  - service.yaml
+images:
+  # Written by tools/bump_digest.py. Deploy by digest only, never by tag.
+  # Every pull request verifies its provenance and SBOM attestations (verify-digest.yml).
+  - name: ghcr.io/pdobesh/project43
+    digest: sha256:86306d0c7653260ce2956b744a766aa522c5a425c39c3028c2914adb373d8cc7

@@ -1,0 +1,305 @@
+# Plan: Brief 3 — Drill lab
+
+Monitoring with alerts that link to runbooks, and three fault drills that are scripted,
+measured and repeatable. Evidence of every run is kept for Brief 5.
+
+Status: plan only (2026-12-15). Nothing created in GitHub or AWS for project43 yet.
+Working folder: `C:\pokusy\project43`.
+
+---
+
+## 0. Starting point (checked 2026-12-15)
+
+| | projekt41 (Brief 1) | project42 (Brief 2) |
+|---|---|---|
+| Repository | `pdobesh/projekt41`, public | `pdobesh/project42`, public, PRs 1–13 merged, no open PRs or issues |
+| AWS | same account, `eu-north-1` (an SCP allows no other region); owns the GitHub OIDC provider | same account; `create_oidc_provider = false` |
+| Node | `m7i-flex.large` (8 GiB), on/off by `node_enabled`; Phase 5 (session) not started | `t3.small` (**2 GiB**), AL2023, k3s v1.37.3, **running since 2026-12-15 14:30 UTC**, SSM agent online |
+| GitOps | none | Flux v2.10.2, **source + kustomize controllers only** |
+| App | none | `/health`, `/metrics`, `/work`, `/debug/alloc`; `DRILL_HOOKS=off` in git |
+| CI | plan on PR, apply after approval (`prod`) | `app`, `gitops` (kind), `infra`, `verify-digest` (required check); apply in env `infra` |
+| Measured | — | merge → source fetched 38–56 s; merge → rollout done 75–96 s; fresh node → app Ready 4 min 11 s |
+
+### Already in project42 and reused as is
+
+- **Drill hooks in the app** (built for this brief): `/debug/alloc?mb=N` holds N MiB with
+  every page touched (cap 4,096 MiB, `409` above it), gauge `drill_alloc_bytes`; with
+  `HEALTH_FAIL_FILE` present `/health` returns `503`. Both only with `DRILL_HOOKS=on`.
+- **App metrics**: `http_requests_total{method,path,code}`,
+  `http_request_duration_seconds` (histogram, so latency can be shown), `app_info{version}`.
+- **Limits**: memory limit `128Mi`, 2 replicas, `maxUnavailable: 0`, probes on `/health`.
+- **`tools/acceptance_node.sh`**: the pattern for node-side scripts — read-only, UTC
+  timestamps, `chronyc tracking` in the log, polls every 2 s. `evidence.sh` and every
+  `verify.sh` start from it.
+- **The git flow for `bad-release`**: `main` only through PRs, rebase merges,
+  `verify-digest` required, rollback by `git revert` measured at 75 s.
+- **`.claude/agents/public-repo-security.md`** and the bootstrap pattern (local state,
+  `gh_commands` output, secrets for anything with the account ID).
+
+### Gaps against the brief
+
+1. **Memory.** kube-prometheus-stack does not fit next to k3s on 2 GiB.
+2. **No helm-controller.** A `HelmRelease` needs it; Flux was exported without it, and
+   `verify-digest` allows only `source|kustomize-controller` images in `deploy/flux-system`.
+3. **Pod Security.** The node enforces `baseline` in unlabelled namespaces;
+   node-exporter needs `hostNetwork`, `hostPID` and `hostPath`, which `baseline` rejects.
+4. **No SSM Run Command path.** The node role is Session Manager only, the CI apply role
+   cannot create SSM documents, and there is no `rl-operator`.
+5. **Drill hooks are off**, and `tools/ci-smoke.sh` asserts that (`/debug/alloc` → 404).
+6. **No traffic**, so an error rate has no denominator.
+7. **`app-reconciler`** may manage only Deployments and Services in `app`, so a
+   `ServiceMonitor` cannot live in `deploy/app/`.
+8. **The image is distroless** (no shell, no curl). Anything that calls the app from inside
+   the cluster runs the app image with `/usr/bin/python -c`.
+9. **The GitRepository `ignore`** lists the synced directories; `deploy/monitoring/` must be added.
+10. **The node runs 24/7.** project42 has no on/off. An `m7i-flex.large` around the clock
+    uses the free plan credit fast, and Brief 4 (project44/PLAN.md) expects
+    `tools/session.py start|stop` from this brief.
+
+### What Brief 4 expects from this brief (project44/PLAN.md)
+
+| Expected | Here |
+|---|---|
+| `tools/session.py start\|stop` (wraps `session.yml`, waits for the node) | Phase 1 |
+| node-exporter textfile: hostPath `/var/lib/node_exporter/textfile`, mounted read-only at `/host/textfile`, `--collector.textfile.directory=/host/textfile` | Phase 2, same paths |
+| Prometheus, Alertmanager, rules in `deploy/monitoring/` | Phase 2–3 |
+| Alertmanager with a receiver the owner actually sees | Open decision D1 |
+| `rl-drill <drill> <step>`, a record per run in `results/` | Phases 4–6 (steps `inject`/`verify`/`cleanup`, as this brief names them; Brief 4 adapts) |
+| `runbooks/`, ADR template (ADR 0003), `docs/learning-log.md`, CLAUDE.md push gate | Phases 1, 3 |
+
+## 1. Decisions
+
+| Topic | Decision | Why |
+|---|---|---|
+| Repository | New public repo `pdobesh/project43`: a copy of project42 at `754ea1a` (origin/main) with a fresh git history; no `.venv`, state or `terraform.tfvars`; `project42` → `project43` everywhere | One repo per brief; Brief 4 does the same with this tree. Flux syncs one repo, so the drills, runbooks and `HelmRelease` must be in it |
+| Bootstrap | Own `infra/bootstrap` (prefix `project43`, `create_oidc_provider = false`, local state) | Same pattern as project42 |
+| Node | `m7i-flex.large` (free-tier eligible in eu-north-1), root gp3 30 GB, AL2023 | 8 GiB as the brief says; 30 GB leaves room for the 1 GiB drill image |
+| On/off | `node_enabled` (count 0/1, default `false`) like projekt41; `session.yml start\|stop` in env `infra`; nightly `reaper.yml` in env `cleanup` (no reviewers, branch `main` only) with its own role `project43-cleanup`: everything the plan role reads, `ec2:TerminateInstances` only on instances tagged `Project=project43`, `s3:PutObject` on the state key, explicit Deny on every create, start and `iam:PassRole`; it runs `terraform apply -var=node_enabled=false`. `concurrency: terraform-project43` in every Terraform workflow. `tools/session.py` wraps `session.yml` | Cost, and Brief 4 needs it. The reaper runs unattended, so its role cannot create anything (same as projekt41's `gha-cleanup`); the apply role is never trusted without the `infra` reviewer. Every start is a fresh node that converges from git (measured 4 min in Brief 2, more with monitoring) |
+| project42 node | Owner destroys it after the project43 node runs | Two nodes double the cost; project42 stays as evidence in git |
+| Flux | Re-export v2.10.2 with `helm-controller`, pin its digest like the other two | `HelmRelease` |
+| Monitoring namespaces | `monitoring` with `enforce: baseline`, `warn`/`audit: restricted` (Prometheus, Alertmanager, Grafana, operator, kube-state-metrics); node-exporter alone in `monitoring-node` (`prometheus-node-exporter.namespaceOverride`) with `enforce: privileged` | Only node-exporter needs host access, so only its namespace drops Pod Security |
+| Chart | `kube-prometheus-stack`, exact version pinned at implementation, `HelmRepository type: oci` (`ghcr.io/prometheus-community/charts`); every image in the values pinned by digest (prometheus, alertmanager, operator, config-reloader, kube-state-metrics, node-exporter, grafana and its sidecar); every Service `type: ClusterIP` | Pinned source and images: a re-pushed tag on a pod with `hostPID`/`hostNetwork` would be root on the node |
+| Grafana | `admin.existingSecret: grafana-admin`, created on the node by `user_data` from `openssl rand` (never in git, `user_data` or a log); `rbac.namespaced: true`, sidecar watches `monitoring` only | The chart's default admin password is public; the default sidecar may list Secrets cluster-wide |
+| Traffic | `loadgen` Deployment in `app`: the app image (already attested, by digest) running a Python loop against `app:80/work`, exporting `loadgen_requests_total{code}` | Error rate needs requests and a client view; no new image, so `verify-digest` and `digest-only` stay unchanged |
+| Drill hooks | `DRILL_HOOKS=on` in `deploy/app/deployment.yaml`; `ci-smoke.sh` checks the hooks are bounded (`mb=0` → 400, `mb=1` → 200) instead of off | `/debug/alloc`; reachable only inside the cluster (no ingress) |
+| Scripts on the node | `node/` and `drills/` → `/opt/rl` (root:root, 0755), installed by `user_data` and by the SSM document `rl-sync` from the commit Terraform was applied from (SHA baked into the document content). The SHA comes only from `github.sha` of the apply job on `main`, passed through `env:`; the Terraform variable is validated `^[0-9a-f]{40}$`; download over HTTPS. The apply role may `ssm:SendCommand` only `document/rl-sync` on instances tagged `Project=project43`, never `AWS-*`; the workflow log shows the command status, not its output | Fixed scripts at a pinned commit, no free-form parameter. Fork commits are reachable through this repository's URLs, so the SHA must never come from an input |
+| Operator | IAM role `rl-operator` (bootstrap), trusted only for the owner's exact IAM user ARN (no `:root`, no GitHub), `MaxSessionDuration` 3600, assumed from the owner's own profile via `source_profile`; no MFA condition (owner's decision, 2026-12-15). Claude keeps reading with `default` (`claude-ro`) and never uses `rl-operator` | No new access keys |
+| Evidence | Raw output goes to `results/raw/<run>/` (gitignored). Only the output of `tools/redact.py` goes to `results/evidence/<run>/`: it masks 12-digit numbers, `arn:aws:…`, access key IDs, e-mail addresses and public IPv4 (keeps RFC 1918, 100.64/10, 169.254/16). The same patterns are checked by a local pre-commit hook on `results/` and by `drills.yml` | Evidence is public; a boto3 `AccessDenied` message alone contains the account ID |
+| Timestamps | On the node, UTC (`date -u +%FT%T.%3NZ`); alert times from Prometheus, not from polling | One clock (chrony, Amazon Time Sync), no network delay in the numbers |
+| Commands for the owner | bash for WSL, `/mnt/c/...` paths | The app's terminal panel is WSL |
+
+**D1 (open, owner): Alertmanager receiver.** The brief does not need one: `drill.py` reads
+alerts from the API. Brief 4 wants a receiver the owner sees. Options: (a) none now, add in
+Brief 4; (b) email through SES (needs a verified address and IAM for the node); (c) a
+push service such as ntfy (a topic URL is a secret in a public repo). Recommendation: (a).
+
+## 2. Target layout (additions to project42)
+
+```
+CLAUDE.md               push gate (security agent), rules for this public repo
+infra/bootstrap/        + rl-operator and project43-cleanup roles; apply role may manage
+                          ssm document/rl-*; allowed_instance_types = ["m7i-flex.large"]
+infra/main.tf           + node_enabled (count), root 30 GB
+infra/ssm.tf            rl-drill, rl-evidence, rl-sync (aws_ssm_document, Command)
+infra/user_data...      + /opt/rl, /var/lib/node_exporter/textfile
+deploy/flux-system/     + helm-controller, Kustomization "monitoring", ignore list
+deploy/monitoring/      namespaces (monitoring, monitoring-node), HelmRepository, HelmRelease, PrometheusRule,
+                        ServiceMonitor (app, loadgen), tests/ (promtool)
+deploy/app/             + loadgen Deployment, DRILL_HOOKS=on
+node/                   drill.sh, evidence.sh (dispatchers), lib.sh
+drills/disk-full/       inject.sh verify.sh cleanup.sh expected.json README.md
+drills/oom-kill/        ...
+drills/bad-release/     ...  + broken.patch (the prepared change)
+tools/session.py        start|stop, waits for the node
+tools/drill.py          boto3, profile rl-operator
+tools/redact.py         masking for evidence (account IDs, ARNs, keys, e-mails, public IPs)
+tools/results_table.py
+tools/tests/            pytest for the four tools (redact.py with a case per pattern)
+runbooks/               disk-full.md oom-kill.md bad-release.md target-down.md
+postmortems/0001-<drill>.md   template only
+results/                <date>-<drill>-<n>.json, evidence/<run>/ (redacted); raw/ gitignored
+docs/adr/0003-...md     why SSM documents with allowed values, not a shell
+docs/learning-log.md
+```
+
+## 3. Phases
+
+Each phase is one pull request with a checkpoint. CI green before merge, security agent
+before every push, rebase merge.
+
+### Phase 1 — New repository, bigger node, on/off
+
+- Copy, rename, fresh history; README says where it came from.
+- Copy with `git archive 754ea1a` from project42 (only tracked files: no `.terraform/`,
+  state, tfvars or `gh_commands` output); keep this folder's own `CLAUDE.md`, `.claude/`,
+  `.gitignore` and `.pre-commit-config.yaml`.
+- Owner: create the repo (email privacy on), environments `infra` (reviewer: owner, branch
+  `main`) and `cleanup` (no reviewers, branch `main`), ruleset (PR only, rebase merge,
+  required checks), bootstrap apply, run the printed `gh` commands. Pushes that touch `.github/workflows/` go through the WSL `gh`
+  (the Windows `gh` lacks the `workflow` scope).
+- `app.yml` builds and attests `ghcr.io/pdobesh/project43`; digest bump by PR.
+- `node_enabled`, `session.yml`, `reaper.yml`, `tools/session.py`.
+
+Checkpoint: `session.py start` → node `m7i-flex.large` Ready, Flux syncs `project43`, app
+Ready; `session.py stop` → no instance. Owner destroys the project42 node.
+
+### Phase 2 — Monitoring
+
+`HelmRelease` values (the important ones):
+
+```yaml
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+defaultRules:
+  disabled: {TargetDown: true}      # replaced by ours (for: 1m, runbook_url)
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    retentionSize: 3GB
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    resources: {requests: {cpu: 100m, memory: 400Mi}, limits: {memory: 1Gi}}
+    storageSpec: local-path PVC 5Gi
+alertmanager: small requests; receiver per D1
+grafana: small requests, default dashboards on
+prometheus-node-exporter:
+  namespaceOverride: monitoring-node   # the only privileged namespace
+  extraArgs: [--collector.textfile.directory=/host/textfile]
+  extraHostVolumeMounts:
+    - {name: textfile, hostPath: /var/lib/node_exporter/textfile,
+       mountPath: /host/textfile, readOnly: true}
+```
+
+Access: Session Manager to the node and `k3s kubectl port-forward`, or SSM port forwarding
+to the Grafana ClusterIP. Nothing is exposed. node-exporter uses `hostNetwork` and listens
+on port 9100 of the node: the security group has no ingress rule, and the Phase 2 checkpoint
+confirms that.
+
+Checkpoint: after 30 min idle only `Watchdog` (and `InfoInhibitor`) fire; all targets up;
+default dashboards have data; a test file in the textfile directory appears as a metric.
+
+### Phase 3 — Alert rules and runbooks
+
+| Alert | Expression (sketch) | Golden signal |
+|---|---|---|
+| `AppHighErrorRate` | `sum(rate(loadgen_requests_total{code!~"2.."}[1m])) / sum(rate(loadgen_requests_total[1m])) > 0.05` | errors |
+| `AppPodRestarting` | `increase(kube_pod_container_status_restarts_total{namespace="app"}[5m]) > 0` | saturation (memory), errors |
+| `DrillFilesystemAlmostFull` | `node_filesystem_avail_bytes{mountpoint="/var/lib/rl-drill"} / node_filesystem_size_bytes{...} < 0.10` | saturation |
+| `TargetDown` | `up == 0` per job and namespace | availability |
+
+All `for: 1m`, with `severity`, `summary`, `description` and
+`runbook_url: https://github.com/pdobesh/project43/blob/main/runbooks/<name>.md`.
+Latency (`http_request_duration_seconds`) and traffic (`rate(http_requests_total)`) are on a
+dashboard, not alerted; the understanding check answers that honestly.
+
+`promtool test rules`: each rule fires exactly `for` after its condition, not before.
+
+### Phase 4 — SSM documents and node scripts
+
+- `rl-drill`: `Drill` ∈ {`disk-full`, `oom-kill`, `bad-release`},
+  `Action` ∈ {`inject`, `verify`, `cleanup`} → `/opt/rl/drill.sh "{{Drill}}" "{{Action}}"`.
+- `rl-evidence`: `Profile` ∈ {`cluster`, `pod`, `node`, `alerts`, `changes`},
+  `Pod` default `none`, `allowedPattern ^[a-z0-9-]{1,63}$` → `/opt/rl/evidence.sh`.
+  The `pod` profile is fixed to namespace `app`. No profile runs `env`, `printenv`,
+  `kubectl get secret`, `-o yaml` or `describe` of Secrets, reads `/etc/rancher/k3s/`, or
+  calls `journalctl` without a unit filter.
+- `rl-sync`: no parameters; installs `node/` and `drills/` of the pinned commit.
+- Each profile prints at most ~4,000 characters (`head -c`, `tail -n`), as JSON lines.
+- `rl-operator`: `ssm:SendCommand` only on these three documents and on instances tagged
+  `Project=project43`; `ssm:GetCommandInvocation`, `ssm:ListCommandInvocations`,
+  `ec2:DescribeInstances`.
+
+Checkpoint: each profile runs from the owner's laptop; `AWS-RunShellScript` is denied for
+`rl-operator`.
+
+### Phase 5 — Drills
+
+**disk-full**: `inject` checks ≥ 3 GiB free on `/`, creates a 1 GiB ext4 image, mounts it at
+`/var/lib/rl-drill`, starts `systemd-run --unit rl-drill-holder` that opens a file, fills it,
+deletes it and keeps the descriptor. `verify` shows `df` vs `du` and `lsof +L1`. `cleanup`
+stops the unit, unmounts, removes the image; every step tolerates "already gone".
+
+**oom-kill**: `inject` picks one app pod and runs a one-off pod (app image by digest,
+restricted securityContext, namespace `app`) whose `/usr/bin/python -c` calls
+`http://<pod IP>:8080/debug/alloc?mb=32` until the connection drops — the pod IP, not the
+Service, so every call hits the same container. Flux does not prune the one-off pod (not in
+its inventory). `verify` shows `lastState.terminated.reason=OOMKilled`, `exitCode=137`,
+restart count +1. `cleanup` deletes the injector pod and waits for 2/2 Ready.
+
+**bad-release**: the prepared branch (`drills/bad-release/broken.patch`) changes the `app`
+Service `targetPort` to a port nothing listens on. It passes CI (valid YAML, same digest),
+Flux applies it, the Service has endpoints but every connection is refused: `loadgen` errors
+rise and the app's scrape target goes down. Fixed by `git revert` through a PR. Run once.
+
+Hypotheses (each drill README, before the first run):
+
+| Drill | Alert | Expected detection |
+|---|---|---|
+| disk-full | `DrillFilesystemAlmostFull` | scrape 30 s + eval 30 s + `for` 1 m ≈ 1.5–2 min after inject |
+| oom-kill | `AppPodRestarting` | kube-state-metrics scrape + eval + 1 m ≈ 1.5–2 min after the kill |
+| bad-release | `AppHighErrorRate`, `TargetDown` | merge → applied 75–96 s (measured in Brief 2) + rate window + 1 m ≈ 3–4 min after merge |
+
+### Phase 6 — Tools
+
+`tools/drill.py <drill> [--run N]`:
+
+1. `rl-evidence` `cluster`, `alerts` (before).
+2. `rl-drill inject` → `t_inject` from the script's own output.
+3. Poll `rl-evidence alerts` every 10 s until the expected alert fires (timeout).
+4. `rl-drill cleanup` → `t_mitigated`; `rl-drill verify`.
+5. Wait until the alert is gone.
+6. Read `t_alert_pending`, `t_alert_firing`, `t_resolved` from Prometheus (`ALERTS` range
+   query over the run window) through the `alerts` profile.
+7. Write every raw output to `results/raw/<run>/` (gitignored), pass it through
+   `tools/redact.py` into `results/evidence/<run>/`, and write
+   `results/<date>-<drill>-<n>.json` from the redacted data only.
+
+`bad-release` uses `--manual`: the tool records times and evidence; the owner merges the PR
+and the revert.
+
+`tools/results_table.py` rewrites the table between markers in `README.md`: per drill and
+interval (inject→firing, firing→mitigated, mitigated→resolved) median, min–max, n.
+
+### Phase 7 — Owner runs
+
+- `disk-full` ×3, `oom-kill` ×3, `bad-release` ×1.
+- Follow each runbook by hand, fix what is unclear.
+- Write `postmortems/0001-<drill>.md`.
+
+## 4. GitHub Actions
+
+| Workflow | Change |
+|---|---|
+| `infra.yml` | also plans `ssm.tf`; after apply runs `rl-sync` |
+| `session.yml` | new: start/stop the node; env `infra`, apply role |
+| `reaper.yml` | new: nightly stop; env `cleanup`, role `project43-cleanup` (cannot create) |
+| `gitops.yml` | kind test also waits for `monitoring` (runner has 16 GB), or suspends it if too slow |
+| `app.yml` | `ci-smoke.sh` checks bounded drill hooks instead of "off" |
+| `verify-digest.yml` | allows `helm-controller`; `deploy/monitoring` renders no raw workloads |
+| `monitoring.yml` | new: `helm template` with the values, kubeconform with CRD schemas, `promtool check rules`, `promtool test rules`; fails if the render has a NodePort, LoadBalancer, Ingress, an image without a digest, or host access outside `monitoring-node` |
+| `drills.yml` | new: shellcheck, ruff, pytest, `expected.json` schema, redaction patterns over `results/` |
+| `docs.yml` | new: every `runbook_url` matches a file; `results_table.py --check` |
+
+## 5. Acceptance (from the brief)
+
+- [ ] Two scripted drills ×3, `bad-release` ×1, all result files exist.
+- [ ] README table generated from the result files (`docs.yml` checks it).
+- [ ] Every `runbook_url` opens a real runbook.
+- [ ] After `cleanup`, `verify` reports a healthy node and cluster.
+- [ ] Default dashboards show no false alerts (Phase 2 checkpoint, repeated at the end).
+
+## 6. Risks
+
+- Budget alerts: the owner checks that the budget's email recipient is verified before
+  running a bigger node.
+- The account's credit is limited; on/off keeps the node cost to drill hours.
+- Inline SSM output: `GetCommandInvocation` returns up to 24,000 characters, the console
+  2,500; profiles stay near 4,000 by design.
+- Prometheus on 8 GiB with 2-day retention: ~0.5–1 GiB; watch it.
+- Chart default rules may fire during drills (`KubePodCrashLooping`, `NodeFilesystem*`);
+  that is expected, not false. Idle must be clean.
+- Grafana admin password lives in a cluster secret; never printed in public logs.
+- Claude must not start drills: its deny rules block `rl-operator`, `tools/drill.py` and
+  `ssm send-command` (added before Phase 4).

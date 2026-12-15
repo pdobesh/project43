@@ -1,0 +1,146 @@
+name: gitops
+
+# Installs Flux in kind exactly as the node does (tools/flux-install.sh with
+# deploy/flux-system), points it at this commit and checks that Flux alone brings up
+# the policy and the app: the "fresh node converges without manual kubectl" test,
+# without AWS. The app image is the digest in deploy/app, pulled from GHCR.
+
+on:
+  # Every pull request, so "flux" can be a required check.
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/**"
+      - "tools/flux-install.sh"
+      - "infra/user_data.sh.tftpl"
+      - ".github/workflows/gitops.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: gitops-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flux:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: gitops
+
+      # The sync in git follows main. Here Flux must apply this commit instead. The
+      # change is made in the checkout before the install (not patched afterwards):
+      # the self-managing Kustomization would otherwise re-apply main's sync and race
+      # the patch. It is also suspended, so it never resets the source.
+      - name: Point the sync at this commit
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          f=deploy/flux-system/gotk-sync.yaml
+          if [[ -n "$PR_NUMBER" ]]; then
+            export REF="refs/pull/$PR_NUMBER/head"
+            yq -i '(select(.kind == "GitRepository") | .spec.ref) = {"name": strenv(REF)}' "$f"
+          fi
+          yq -i '(select(.kind == "Kustomization" and .metadata.name == "flux-system") | .spec.suspend) = true' "$f"
+          yq 'select(.kind == "GitRepository") | .spec.ref' "$f"
+          echo "EXPECTED_SHA=$EXPECTED_SHA" >> "$GITHUB_ENV"
+
+      - name: Install Flux (same script as the node)
+        run: |
+          echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          bash tools/flux-install.sh .
+
+      # Flux may first apply main (the source before the patch), so wait for the
+      # revision under test, not just for Ready.
+      - name: Flux applies policy and app
+        run: |
+          for ks in policy app; do
+            ok=
+            for _ in $(seq 1 100); do
+              rev=$(kubectl -n flux-system get "kustomization/$ks" -o jsonpath='{.status.lastAppliedRevision}')
+              ready=$(kubectl -n flux-system get "kustomization/$ks" \
+                -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')
+              if [[ "$rev" == *"sha1:$EXPECTED_SHA" && "$ready" == True ]]; then ok=1; break; fi
+              sleep 3
+            done
+            if [[ -z "$ok" ]]; then
+              echo "$ks: not Ready at $EXPECTED_SHA (revision ${rev:-none}, Ready=${ready:-?})"
+              kubectl -n flux-system get gitrepository,kustomization -o wide
+              kubectl -n flux-system describe "kustomization/$ks"
+              kubectl -n app get pods -o wide 2>/dev/null || true
+              exit 1
+            fi
+            echo "$ks applied $rev"
+          done
+          echo "CONVERGED=$(( $(date +%s) - STARTED ))" >> "$GITHUB_ENV"
+
+      - name: Check the cluster matches git
+        run: |
+          FAILED=0
+          ok()   { echo "PASS  $*"; }
+          fail() { echo "FAIL  $*"; FAILED=1; }
+
+          want=$(kubectl kustomize deploy/app | yq -r 'select(.kind=="Deployment") | .spec.template.spec.containers[0].image')
+          got=$(kubectl -n app get deploy/app -o jsonpath='{.spec.template.spec.containers[0].image}')
+          [[ "$got" == "$want" ]] && ok "running image is the digest from git: $got" || fail "image $got != $want"
+
+          ready=$(kubectl -n app get deploy/app -o jsonpath='{.status.readyReplicas}')
+          [[ "$ready" == "2" ]] && ok "2 replicas ready" || fail "ready replicas: ${ready:-0}"
+
+          # A pod that meets Pod Security "restricted", so only the image reference is wrong.
+          tag_pod='{"apiVersion":"v1","kind":"Pod","metadata":{"name":"tag-only","namespace":"app"},
+            "spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},
+            "containers":[{"name":"c","image":"ghcr.io/example/app:1.0","securityContext":{
+            "allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}'
+          if out=$(echo "$tag_pod" | kubectl apply --dry-run=server -o name -f - 2>&1); then
+            fail "tag-only pod admitted in namespace app: $out"
+          else
+            [[ "$out" == *digest-only-images* ]] && ok "tag-only pod rejected by the policy Flux applied" \
+              || fail "tag-only pod rejected for another reason: $out"
+          fi
+
+          # flux-system enforces Pod Security "restricted" and the controllers run there.
+          enf=$(kubectl get ns flux-system -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')
+          [[ "$enf" == restricted ]] && ok "flux-system enforces Pod Security restricted" || fail "flux-system enforce=$enf"
+
+          # The Kustomization "app" runs as app-reconciler: only its own namespace.
+          sa=system:serviceaccount:flux-system:app-reconciler
+          can() { kubectl auth can-i --as="$sa" "$@" 2>/dev/null; }
+          [[ "$(can create deployments -n app)" == yes ]] && ok "app-reconciler manages Deployments in app" \
+            || fail "app-reconciler cannot manage Deployments in app"
+          for denied in "create clusterrolebindings" "create pods -n kube-system" "patch namespaces" \
+                        "create deployments -n flux-system" "delete validatingadmissionpolicies"; do
+            # shellcheck disable=SC2086
+            [[ "$(can $denied)" == no ]] && ok "app-reconciler denied: $denied" || fail "app-reconciler allowed: $denied"
+          done
+
+          exit $FAILED
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## GitOps (Flux in kind)"
+            echo "| | |"; echo "|---|---|"
+            echo "| Revision | \`${EXPECTED_SHA:-?}\` |"
+            echo "| Install to app Ready | ${CONVERGED:-not reached} s |"
+            echo
+            echo '```'
+            kubectl -n flux-system get gitrepository,kustomization 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

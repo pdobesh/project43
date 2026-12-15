@@ -1,0 +1,9 @@
+# Cluster-level objects, applied by the Flux Kustomization "policy" before "app":
+# the digest-only admission policy, the namespace "app" with its security labels, and
+# the narrow identity the Kustomization "app" runs as.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - digest-only.yaml
+  - ../namespaces
+  - app-reconciler.yaml
