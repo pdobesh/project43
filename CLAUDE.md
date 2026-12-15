@@ -38,8 +38,9 @@ This repository is **public**. Every commit on every branch is published and sta
 - Terraform state, plan files, `infra/bootstrap/terraform.tfvars`.
 - A kubeconfig or `k3s.yaml`.
 - The owner's personal email address. Commits use the GitHub noreply address set in the local git config.
-- The AWS account ID or the state bucket's name. Workflows get them from the repository secrets
-  `ACCOUNT_ID` and `TF_STATE_BUCKET`.
+- The AWS account ID or the state bucket's name. Workflows read them only from secrets: the
+  repository secrets `PLAN_ROLE_ARN` and `TF_STATE_BUCKET`, and `APPLY_ROLE_ARN` of the
+  environment `infra`.
 - Unredacted drill evidence: `results/` holds only output that passed redaction (no account ID,
   ARNs with an account, keys, tokens, public IPs, emails, Secret contents).
 

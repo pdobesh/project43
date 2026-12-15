@@ -7,8 +7,8 @@ name: infra
 # AWS access is GitHub OIDC only; plan and apply skip until the variable AWS_ENABLED
 # is "true" (set after the bootstrap).
 # Logs are public. Everything that contains the AWS account ID (role ARNs, the state
-# bucket name) is a secret, so the log masks it: AWS_PLAN_ROLE_ARN and TF_STATE_BUCKET
-# as repository secrets, AWS_APPLY_ROLE_ARN as a secret of the environment "infra".
+# bucket name) is a secret, so the log masks it: PLAN_ROLE_ARN and TF_STATE_BUCKET
+# as repository secrets, APPLY_ROLE_ARN as a secret of the environment "infra".
 # The plan text is not printed; the summary lists only the action per resource.
 
 on:
@@ -92,7 +92,7 @@ jobs:
           terraform_wrapper: false
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
-          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          role-to-assume: ${{ secrets.PLAN_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
           role-session-name: gha-plan-${{ github.run_id }}
@@ -136,7 +136,7 @@ jobs:
           terraform_wrapper: false
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
-          role-to-assume: ${{ secrets.AWS_APPLY_ROLE_ARN }}
+          role-to-assume: ${{ secrets.APPLY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
           role-session-name: gha-apply-${{ github.run_id }}
