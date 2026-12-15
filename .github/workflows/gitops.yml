@@ -168,10 +168,13 @@ jobs:
 
           pss=$(kubectl get ns monitoring -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')
           [[ "$pss" == restricted ]] && ok "monitoring enforces Pod Security restricted" || fail "monitoring enforce=$pss"
-          # kind's own network DaemonSet (kube-system/kindnet) uses hostNetwork too.
+          # kind's own DaemonSets kube-system/kindnet and kube-system/kube-proxy use
+          # hostNetwork too; anything else must be node-exporter in monitoring-node.
           ds=$(kubectl get ds -A -o jsonpath='{range .items[?(@.spec.template.spec.hostNetwork==true)]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}' \
-            | grep -vx kube-system/kindnet | cut -d/ -f1 | sort -u | tr '\n' ' ')
-          [[ "$ds" == "monitoring-node " ]] && ok "host access only in monitoring-node (besides kindnet)" || fail "hostNetwork DaemonSets in: $ds"
+            | grep -vxE 'kube-system/(kindnet|kube-proxy)' | sort -u | tr '\n' ' ')
+          [[ "$ds" == "monitoring-node/kps-prometheus-node-exporter " ]] \
+            && ok "host access only for node-exporter in monitoring-node (besides kind's own)" \
+            || fail "hostNetwork DaemonSets: $ds"
 
           src=$(kubectl -n monitoring get deploy kps-grafana \
             -o jsonpath='{.spec.template.spec.containers[?(@.name=="grafana")].env[?(@.name=="GF_SECURITY_ADMIN_PASSWORD")].valueFrom.secretKeyRef.name}')
