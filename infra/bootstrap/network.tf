@@ -67,7 +67,11 @@ resource "aws_vpc_security_group_egress_rule" "node_all" {
 
 # Account default for new instances in the region: IMDSv2 only, one hop
 # (containers on the node cannot reach the instance role's credentials).
+# Off by default: project42's bootstrap owns this singleton (checked 2026-12-15: the
+# account level is already IMDSv2 required, hop limit 1). The node and the apply role
+# enforce the same settings on their own.
 resource "aws_ec2_instance_metadata_defaults" "imdsv2" {
+  count                       = var.manage_instance_metadata_defaults ? 1 : 0
   http_tokens                 = "required"
   http_put_response_hop_limit = 1
   http_endpoint               = "enabled"

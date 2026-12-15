@@ -38,16 +38,31 @@ variable "github_environment" {
   default     = "infra"
 }
 
+variable "github_cleanup_environment" {
+  description = "GitHub environment whose jobs may assume the cleanup role (nightly reaper)."
+  type        = string
+  default     = "cleanup"
+}
+
 variable "create_oidc_provider" {
-  description = "Set to false if the account already has the GitHub OIDC provider."
+  # projekt41 (Brief 1) owns the GitHub OIDC provider of this account.
+  description = "Set to true only if the account has no GitHub OIDC provider yet."
   type        = bool
-  default     = true
+  default     = false
+}
+
+variable "manage_instance_metadata_defaults" {
+  # The account default (IMDSv2, hop limit 1) is a regional singleton. project42's
+  # bootstrap already manages it; two states owning it would undo each other on destroy.
+  description = "Manage the account's EC2 instance metadata defaults in this region."
+  type        = bool
+  default     = false
 }
 
 variable "allowed_instance_types" {
   description = "Instance types the CI apply role may launch."
   type        = list(string)
-  default     = ["t3.small"]
+  default     = ["m7i-flex.large"]
 }
 
 variable "budget_usd" {

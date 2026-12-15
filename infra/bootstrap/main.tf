@@ -2,7 +2,8 @@
 # Creates what the CI pipeline needs before it can run Terraform itself:
 #   - S3 bucket for remote state (native S3 locking, no DynamoDB)
 #   - GitHub Actions OIDC identity provider
-#   - two IAM roles: read-only "plan" (pull requests) and "apply" (environment "infra")
+#   - three IAM roles: read-only "plan" (pull requests), "apply" (environment "infra")
+#     and "cleanup" (environment "cleanup": the nightly reaper, terminate only)
 #   - the k3s node's IAM role and instance profile (SSM only), so CI needs no IAM writes
 #   - the node's network (network.tf), so CI needs no network writes
 #   - a monthly cost budget with an e-mail alert
@@ -162,6 +163,28 @@ data "aws_iam_policy_document" "trust_apply" {
   }
 }
 
+data "aws_iam_policy_document" "trust_cleanup" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [local.oidc_arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    # Only jobs in the GitHub environment "cleanup" (branch main only, no reviewers:
+    # the reaper runs unattended, so this role cannot create anything).
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:sub"
+      values   = ["${local.oidc_sub_prefix}:environment:${var.github_cleanup_environment}"]
+    }
+  }
+}
+
 # ---------------------------------------------------------------- shared: state access
 
 # Plan runs code from pull request branches, so it may read state and take the lock,
@@ -203,8 +226,14 @@ data "aws_iam_policy_document" "state_apply" {
   }
   statement {
     sid       = "ReadWriteState"
-    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    actions   = ["s3:GetObject", "s3:PutObject"]
     resources = ["${aws_s3_bucket.state.arn}/${local.state_prefix}*"]
+  }
+  # Only the lock file is ever deleted; the state object itself never is.
+  statement {
+    sid       = "DeleteLockOnly"
+    actions   = ["s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.state.arn}/${local.state_prefix}*.tflock"]
   }
 }
 
@@ -403,7 +432,6 @@ data "aws_iam_policy_document" "apply" {
     actions = [
       "ec2:TerminateInstances", "ec2:StartInstances", "ec2:StopInstances",
       "ec2:ModifyInstanceAttribute",
-      "ec2:ModifyInstanceCreditSpecification",
       "ec2:AssociateIamInstanceProfile", "ec2:ReplaceIamInstanceProfileAssociation",
       "ec2:DisassociateIamInstanceProfile",
       "ec2:CreateTags", "ec2:DeleteTags",
@@ -501,6 +529,61 @@ resource "aws_iam_role_policy" "apply_infra" {
   name   = "infra-write"
   role   = aws_iam_role.apply.id
   policy = data.aws_iam_policy_document.apply.json
+}
+
+# ---------------------------------------------------------------- cleanup role
+# The nightly reaper runs `terraform apply -var=node_enabled=false` without a human
+# approval. Its role reads like the plan role, writes the state, and can only terminate
+# instances tagged Project=<project>. Explicit denies keep it from creating, starting or
+# changing anything, so a reaper run with a wrong variable fails instead of launching.
+
+data "aws_iam_policy_document" "cleanup" {
+  statement {
+    sid       = "TerminateProjectInstances"
+    actions   = ["ec2:TerminateInstances"]
+    resources = ["${local.ec2_arn}:instance/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = [var.project]
+    }
+  }
+  statement {
+    sid    = "DenyCreateStartChange"
+    effect = "Deny"
+    actions = [
+      "ec2:RunInstances", "ec2:StartInstances",
+      "ec2:Create*", "ec2:Modify*", "ec2:Associate*", "ec2:Replace*",
+      "ec2:Attach*", "ec2:Import*", "ec2:Copy*", "ec2:Authorize*",
+      "iam:PassRole", "iam:Create*", "iam:Put*", "iam:Attach*", "iam:Update*",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role" "cleanup" {
+  name                 = "${var.project}-gha-cleanup"
+  description          = "GitHub Actions: nightly reaper (environment ${var.github_cleanup_environment}), terminate only"
+  assume_role_policy   = data.aws_iam_policy_document.trust_cleanup.json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy" "cleanup_read" {
+  name   = "terraform-read"
+  role   = aws_iam_role.cleanup.id
+  policy = data.aws_iam_policy_document.terraform_read.json
+}
+
+resource "aws_iam_role_policy" "cleanup_state" {
+  name   = "terraform-state"
+  role   = aws_iam_role.cleanup.id
+  policy = data.aws_iam_policy_document.state_apply.json
+}
+
+resource "aws_iam_role_policy" "cleanup_terminate" {
+  name   = "terminate-only"
+  role   = aws_iam_role.cleanup.id
+  policy = data.aws_iam_policy_document.cleanup.json
 }
 
 # ---------------------------------------------------------------- read access

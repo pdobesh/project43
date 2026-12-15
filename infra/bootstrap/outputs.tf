@@ -18,6 +18,11 @@ output "apply_role_arn" {
   value       = aws_iam_role.apply.arn
 }
 
+output "cleanup_role_arn" {
+  description = "GitHub secret CLEANUP_ROLE_ARN of the environment cleanup (contains the account ID)"
+  value       = aws_iam_role.cleanup.arn
+}
+
 output "node_instance_profile" {
   description = "GitHub variable NODE_INSTANCE_PROFILE"
   value       = aws_iam_instance_profile.node.name
@@ -39,6 +44,7 @@ output "gh_commands" {
     gh secret set TF_STATE_BUCKET --body "${aws_s3_bucket.state.bucket}"
     gh secret set PLAN_ROLE_ARN --body "${aws_iam_role.plan.arn}"
     gh secret set APPLY_ROLE_ARN --env ${var.github_environment} --body "${aws_iam_role.apply.arn}"
+    gh secret set CLEANUP_ROLE_ARN --env ${var.github_cleanup_environment} --body "${aws_iam_role.cleanup.arn}"
     gh variable set AWS_REGION --body "${var.region}"
     gh variable set NODE_INSTANCE_PROFILE --body "${aws_iam_instance_profile.node.name}"
     gh variable set NODE_SUBNET_ID --body "${aws_subnet.public.id}"

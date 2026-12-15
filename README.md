@@ -46,13 +46,18 @@ The container runs as UID 10001 and needs only `/tmp` writable (an `emptyDir` in
 Prerequisites: an AWS account, admin credentials in your local shell, a **public**
 GitHub repository for this code.
 
-**First**, in GitHub: *Settings → Environments → New environment* `infra`:
-- **Required reviewers:** yourself.
-- **Deployment branches and tags:** selected branches, only `main`.
+**First**, in GitHub: *Settings → Environments*:
+- `infra`: **required reviewers** yourself; **deployment branches** only `main`.
+- `cleanup`: no reviewers (the nightly reaper runs unattended); only `main`.
 
-Only jobs in that environment can assume the apply role, so these two settings are what
-protects AWS write access. Create it before the steps below: the apply role ARN is
-stored in it, and a job that names a missing environment would create it unprotected.
+Only jobs in those environments can assume the apply and cleanup roles, so these settings
+protect AWS write access. Create them before the steps below: the role ARNs are stored
+in them, and a job that names a missing environment would create it unprotected.
+(For project43 both exist since 2026-12-15, admins cannot bypass them.)
+
+The bootstrap does not create the GitHub OIDC provider (`create_oidc_provider = false`):
+projekt41 owns it in this account. Nor does it manage the account's IMDS defaults
+(`manage_instance_metadata_defaults = false`): project42's bootstrap does.
 
 ```powershell
 cd infra\bootstrap
@@ -66,7 +71,8 @@ The printed commands store the role ARNs and the state bucket name as **secrets*
 (they contain the AWS account ID, and Actions logs of a public repository are public:
 secrets are masked there), the rest as variables, and finally `AWS_ENABLED=true`,
 which turns on the plan and apply jobs. The apply role ARN is a secret of the
-environment `infra`, so only jobs in that environment can read it.
+environment `infra`, the cleanup role ARN one of `cleanup`, so only jobs in that
+environment can read it.
 
 Dependabot pull requests get no secrets, so they stop at `validate`. To see the plan of
 a provider update before merging, push an empty commit to its branch
@@ -86,24 +92,40 @@ The roles trust GitHub's immutable OIDC subject
 (`repo:owner@<owner id>/repo@<repo id>:...`, see
 `gh api repos/<owner>/<repo>/actions/oidc/customization/sub`). A renamed account or
 repository keeps working; a new one with a freed name does not match. The plan role
-trusts only pull requests, the apply role only the environment `infra`.
+trusts only pull requests, the apply role only the environment `infra`, the cleanup role
+only `cleanup`. The cleanup role reads like the plan role, writes the state and can
+terminate only instances tagged `Project=project43`; explicit denies stop it from
+creating, starting or changing anything.
 
 The environment approval comes before the apply job makes its plan: what you review is
 the plan of the pull request. The apply summary lists what was actually planned.
 
 ## The node (`infra/`)
 
-One `t3.small` with Amazon Linux 2023 and k3s, launched into the subnet and security
-group from the bootstrap. Nothing listens to the internet: the security group has no
+One `m7i-flex.large` (2 vCPU, 8 GiB, 30 GB gp3) with Amazon Linux 2023 and k3s, launched
+into the subnet and security group from the bootstrap, and only while a session runs. Nothing listens to the internet: the security group has no
 ingress rules, Traefik and the service load
 balancer are disabled, the Kubernetes API is not exposed. Flux and image pulls are
 outbound only. Shell access is SSM Session Manager (`terraform output ssm_session`).
-IMDSv2 with hop limit 1 keeps pods away from the node's AWS credentials; CPU credits
-are `standard`, so load is throttled, not billed.
+IMDSv2 with hop limit 1 keeps pods away from the node's AWS credentials.
+
+On and off (`node_enabled`, default `false`):
+
+| What | How |
+|---|---|
+| Start | `python tools/session.py start`: runs `session.yml` with `start` (you approve it in `infra`), then waits until the node runs and its SSM agent is online |
+| Stop | `python tools/session.py stop` |
+| State | `python tools/session.py status` (read-only AWS calls) |
+| Nightly | `reaper.yml` at 23:00 UTC applies `node_enabled=false` with the cleanup role |
+
+Every start is a fresh node at the commit of the run: `user_data` installs Flux from that
+commit (`git_commit`, a full SHA from `github.sha`, never an input), then Flux syncs
+`main`. `infra.yml`, `session.yml` and `reaper.yml` share one concurrency group, so two
+Terraform runs never race.
 
 `.github/workflows/infra.yml`: `validate` on every change, `plan` on pull requests
 (read-only role), `apply` on `main` in the environment `infra` after your approval.
-*Actions → infra → Run workflow* with **replace_node** creates a fresh node.
+That apply leaves the node off, so merging a change to `infra/` ends a running session.
 
 k3s is pinned (`k3s_version`) and both the binary and `install.sh` are checked
 against SHA256 in `user_data`. To upgrade, update the four `k3s_*` variables together.
@@ -112,9 +134,9 @@ enforces Pod Security `baseline` in namespaces without their own label (warns on
 `restricted`) and writes an API audit log (metadata only). SELinux stays permissive:
 the k3s SELinux policy would come from an unpinned package repository.
 
-The node is replaced, not changed in place: any change to `user_data`, the root volume,
-the security group or the default tags needs **replace_node** (the apply role may not
-modify volumes, network interfaces or tags of a running node).
+The node is replaced, not changed in place: a change to `user_data`, the root volume,
+the security group or the default tags takes effect at the next `session.py start`
+(the apply role may not modify volumes, network interfaces or tags of a running node).
 
 ## Flux (`deploy/flux-system/`)
 

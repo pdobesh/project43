@@ -13,7 +13,15 @@ variable "project" {
 variable "instance_type" {
   description = "Must be one of the bootstrap's allowed_instance_types, or RunInstances is denied."
   type        = string
-  default     = "t3.small"
+  default     = "m7i-flex.large"
+}
+
+variable "node_enabled" {
+  # Off by default: every apply from main and the nightly reaper leave the node off.
+  # Only session.yml start passes true.
+  description = "Whether the node exists. Each start is a fresh node that converges from git."
+  type        = bool
+  default     = false
 }
 
 variable "node_instance_profile" {
@@ -32,9 +40,9 @@ variable "security_group_id" {
 }
 
 variable "root_volume_gb" {
-  description = "Root volume size; the free tier covers 30 GB of gp3 in total."
+  description = "Root volume size; the free tier covers 30 GB of gp3 in total, the apply role allows at most 30."
   type        = number
-  default     = 20
+  default     = 30
 }
 
 variable "k3s_version" {
@@ -68,7 +76,18 @@ variable "git_repository" {
 }
 
 variable "git_branch" {
-  description = "Branch Flux is installed from on first boot."
+  description = "Branch Flux syncs after the first boot."
   type        = string
   default     = "main"
+}
+
+variable "git_commit" {
+  # From github.sha of the workflow run (TF_VAR_git_commit), never from an input:
+  # commits of forks are reachable through this repository's URLs too.
+  description = "Commit whose deploy/flux-system the node installs Flux from on first boot."
+  type        = string
+  validation {
+    condition     = can(regex("^[0-9a-f]{40}$", var.git_commit))
+    error_message = "git_commit must be a full 40-character commit SHA."
+  }
 }
