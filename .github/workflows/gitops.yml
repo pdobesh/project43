@@ -2,8 +2,8 @@ name: gitops
 
 # Installs Flux in kind exactly as the node does (tools/flux-install.sh with
 # deploy/flux-system), points it at this commit and checks that Flux alone brings up
-# the policy and the app: the "fresh node converges without manual kubectl" test,
-# without AWS. The app image is the digest in deploy/app, pulled from GHCR.
+# the policy, the app and monitoring: the "fresh node converges without manual
+# kubectl" test, without AWS. The app image is the digest in deploy/app, pulled from GHCR.
 
 on:
   # Every pull request, so "flux" can be a required check.
@@ -65,13 +65,23 @@ jobs:
           echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
           bash tools/flux-install.sh .
 
+      # As user_data does on the node: a random Grafana admin password, never printed.
+      - name: Grafana admin Secret (as on the node)
+        run: |
+          for _ in $(seq 1 100); do kubectl get namespace monitoring >/dev/null 2>&1 && break; sleep 3; done
+          kubectl -n monitoring create secret generic grafana-admin \
+            --from-literal=admin-user=admin \
+            --from-file=admin-password=<(openssl rand -base64 24 | tr -d '\n') >/dev/null
+
       # Flux may first apply main (the source before the patch), so wait for the
       # revision under test, not just for Ready.
-      - name: Flux applies policy and app
+      - name: Flux applies policy, app and monitoring
         run: |
-          for ks in policy app; do
+          # Attempts of 3 s: monitoring pulls the chart and eight images.
+          for spec in policy:100 app:100 monitoring:300; do
+            ks=${spec%%:*}
             ok=
-            for _ in $(seq 1 100); do
+            for _ in $(seq 1 "${spec##*:}"); do
               rev=$(kubectl -n flux-system get "kustomization/$ks" -o jsonpath='{.status.lastAppliedRevision}')
               ready=$(kubectl -n flux-system get "kustomization/$ks" \
                 -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')
@@ -83,6 +93,10 @@ jobs:
               kubectl -n flux-system get gitrepository,kustomization -o wide
               kubectl -n flux-system describe "kustomization/$ks"
               kubectl -n app get pods -o wide 2>/dev/null || true
+              kubectl get helmrelease -A 2>/dev/null || true
+              kubectl -n monitoring describe helmrelease kube-prometheus-stack 2>/dev/null | tail -30 || true
+              kubectl get pods -n monitoring -o wide 2>/dev/null || true
+              kubectl get pods -n monitoring-node -o wide 2>/dev/null || true
               exit 1
             fi
             echo "$ks applied $rev"
@@ -131,6 +145,83 @@ jobs:
 
           exit $FAILED
 
+      - name: Check monitoring
+        run: |
+          FAILED=0
+          ok()   { echo "PASS  $*"; }
+          fail() { echo "FAIL  $*"; FAILED=1; }
+          prom() { kubectl get --raw "/api/v1/namespaces/monitoring/services/http:kps-prometheus:9090/proxy/api/v1/$1"; }
+
+          hr=$(kubectl -n monitoring get helmrelease kube-prometheus-stack \
+            -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')
+          [[ "$hr" == True ]] && ok "HelmRelease kube-prometheus-stack Ready" || fail "HelmRelease Ready=$hr"
+
+          for ns in monitoring monitoring-node; do
+            kubectl -n "$ns" wait pods --all --for=condition=Ready --timeout=300s >/dev/null \
+              && ok "all pods Ready in $ns" || fail "pods not Ready in $ns"
+            unpinned=$(kubectl -n "$ns" get pods -o jsonpath='{range .items[*]}{range .spec.containers[*]}{.image}{"\n"}{end}{end}' \
+              | grep -vE '@sha256:[a-f0-9]{64}$' || true)
+            [[ -z "$unpinned" ]] && ok "every image in $ns runs by digest" || fail "unpinned in $ns: $unpinned"
+            types=$(kubectl -n "$ns" get svc -o jsonpath='{range .items[*]}{.spec.type}{"\n"}{end}' | sort -u | tr '\n' ' ')
+            [[ "$types" == "ClusterIP " ]] && ok "only ClusterIP Services in $ns" || fail "Service types in $ns: $types"
+          done
+
+          pss=$(kubectl get ns monitoring -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')
+          [[ "$pss" == baseline ]] && ok "monitoring enforces Pod Security baseline" || fail "monitoring enforce=$pss"
+          ds=$(kubectl get ds -A -o jsonpath='{range .items[?(@.spec.template.spec.hostNetwork==true)]}{.metadata.namespace}{"\n"}{end}' | sort -u | tr '\n' ' ')
+          [[ "$ds" == "monitoring-node " ]] && ok "host access only in monitoring-node" || fail "hostNetwork DaemonSets in: $ds"
+
+          src=$(kubectl -n monitoring get deploy kps-grafana \
+            -o jsonpath='{.spec.template.spec.containers[?(@.name=="grafana")].env[?(@.name=="GF_SECURITY_ADMIN_PASSWORD")].valueFrom.secretKeyRef.name}')
+          [[ "$src" == grafana-admin ]] && ok "Grafana admin password from Secret grafana-admin" || fail "Grafana password from: ${src:-chart default}"
+          if kubectl get clusterrole -o name | grep -q grafana; then fail "Grafana has a ClusterRole"; else ok "Grafana RBAC is namespaced"; fi
+          ksm=system:serviceaccount:monitoring:kps-kube-state-metrics
+          kubectl -n monitoring get sa kps-kube-state-metrics >/dev/null 2>&1 || fail "kube-state-metrics ServiceAccount missing"
+          [[ "$(kubectl auth can-i list pods -A --as="$ksm" 2>/dev/null)" == yes ]] \
+            && ok "kube-state-metrics can list pods" || fail "kube-state-metrics cannot list pods"
+          [[ "$(kubectl auth can-i list secrets -A --as="$ksm" 2>/dev/null)" == no ]] \
+            && ok "kube-state-metrics cannot list Secrets" || fail "kube-state-metrics can list Secrets"
+
+          # The Kustomization "monitoring" runs as monitoring-reconciler: only its two kinds.
+          sa=system:serviceaccount:flux-system:monitoring-reconciler
+          can() { kubectl auth can-i --as="$sa" "$@" 2>/dev/null; }
+          [[ "$(can create helmreleases.helm.toolkit.fluxcd.io -n monitoring)" == yes ]] \
+            && ok "monitoring-reconciler manages the HelmRelease" || fail "monitoring-reconciler cannot manage HelmReleases"
+          for denied in "create clusterrolebindings" "create pods -n monitoring-node" "create daemonsets -n monitoring" \
+                        "create secrets -n monitoring" "patch namespaces"; do
+            # shellcheck disable=SC2086
+            [[ "$(can $denied)" == no ]] && ok "monitoring-reconciler denied: $denied" || fail "monitoring-reconciler allowed: $denied"
+          done
+
+          # Information only: would the pods in monitoring also meet Pod Security
+          # "restricted"? (Warnings list the pods that would not.)
+          echo "-- dry run: enforce restricted on monitoring"
+          kubectl label --dry-run=server --overwrite ns monitoring pod-security.kubernetes.io/enforce=restricted 2>&1 || true
+
+          # Scrape targets: wait until every active target has been scraped and is up.
+          down=
+          for _ in $(seq 1 40); do
+            down=$(prom targets | jq -r '.data.activeTargets[] | select(.health != "up") | "\(.labels.job) \(.health)"')
+            n=$(prom targets | jq '.data.activeTargets | length')
+            [[ -z "$down" && "$n" -gt 0 ]] && break
+            sleep 6
+          done
+          [[ -z "$down" ]] && ok "all $n scrape targets up" || fail "targets not up: $down"
+
+          # Textfile collector: a file in the host directory becomes a metric.
+          docker exec gitops-control-plane sh -c \
+            'printf "# TYPE rl_ci_textfile_probe gauge\nrl_ci_textfile_probe 1\n" > /var/lib/node_exporter/textfile/ci.prom'
+          seen=
+          for _ in $(seq 1 20); do
+            kubectl get --raw "/api/v1/namespaces/monitoring-node/services/http:kps-prometheus-node-exporter:http-metrics/proxy/metrics" \
+              | grep -q '^rl_ci_textfile_probe 1' && { seen=1; break; }
+            sleep 3
+          done
+          [[ -n "$seen" ]] && ok "textfile metric rl_ci_textfile_probe exported" || fail "textfile metric not exported"
+
+          echo "TARGETS=${n:-0}" >> "$GITHUB_ENV"
+          exit $FAILED
+
       - name: Summary
         if: always()
         run: |
@@ -138,9 +229,11 @@ jobs:
             echo "## GitOps (Flux in kind)"
             echo "| | |"; echo "|---|---|"
             echo "| Revision | \`${EXPECTED_SHA:-?}\` |"
-            echo "| Install to app Ready | ${CONVERGED:-not reached} s |"
+            echo "| Install to app and monitoring Ready | ${CONVERGED:-not reached} s |"
+            echo "| Prometheus targets up | ${TARGETS:-?} |"
             echo
             echo '```'
             kubectl -n flux-system get gitrepository,kustomization 2>&1 || true
+            kubectl get ocirepository,helmrelease -A 2>&1 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

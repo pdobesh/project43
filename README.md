@@ -141,30 +141,83 @@ the security group or the default tags takes effect at the next `session.py star
 ## Flux (`deploy/flux-system/`)
 
 `gotk-components.yaml` is the unmodified `flux install --export` of Flux v2.10.2
-(source and kustomize controllers only, network policies on); the kustomization pins
-both controller images by digest. `gotk-sync.yaml` holds what Flux syncs: this public
-repository over HTTPS, branch `main`, every minute, with three Kustomizations (prune and
-wait): `flux-system` (Flux itself), `policy` (admission policy, namespace `app` with
-its labels from `deploy/namespaces/`, the identity `app-reconciler`) and `app`, which
-waits for `policy`. `app` is applied as `app-reconciler`, which may manage only
+(source, kustomize and helm controllers, network policies on); the kustomization pins
+the three controller images by digest. `gotk-sync.yaml` holds what Flux syncs: this public
+repository over HTTPS, branch `main`, every minute, with four Kustomizations (prune and
+wait): `flux-system` (Flux itself), `policy` (admission policy, namespaces `app`,
+`monitoring` and `monitoring-node` with their labels from `deploy/namespaces/`, the
+identities `app-reconciler` and `monitoring-reconciler`), and `app` and `monitoring`,
+which wait for `policy`. `monitoring` is applied as `monitoring-reconciler`, which may
+manage only the HelmRelease and its OCIRepository in namespace `monitoring`. `app` is applied as `app-reconciler`, which may manage only
 Deployments and Services in namespace `app`: a change under `deploy/app/` cannot
 create RBAC, cluster-wide objects or pods elsewhere, nor drop the namespace's Pod
 Security or digest-only labels. `flux-system` enforces Pod Security `restricted` and
 digest-only images too. There is no `flux bootstrap` and no deploy key: Flux only
 reads a public repository.
 
-`verify-digest` renders all three trees: `deploy/app` may run only this repository's
+`verify-digest` renders all four trees: `deploy/app` may run only this repository's
 attested image, `deploy/policy` no workloads, `deploy/flux-system` only the Flux
-controllers from `ghcr.io/fluxcd`, everything by digest.
+controllers from `ghcr.io/fluxcd`, `deploy/monitoring` the chart and every image in
+its values by digest.
 
 On first boot the node downloads `main` and runs `tools/flux-install.sh`; from then on
 the cluster follows git, so a new node converges with no manual `kubectl`. The
 `gitops` workflow runs the same script in kind on every change to `deploy/`, points
-Flux at the commit under test, and checks that the policy and the app come up from git
-alone, with the image digest from git.
+Flux at the commit under test, and checks that the policy, the app and monitoring come
+up from git alone, with the image digest from git.
 
-To upgrade Flux: export again with the new CLI (verify its checksum), update the two
+To upgrade Flux: export again with the new CLI (verify its checksum), update the three
 image digests, open a pull request.
+
+## Monitoring (`deploy/monitoring/`)
+
+`kube-prometheus-stack` 96.2.2 (Prometheus, Alertmanager, Grafana, the Prometheus
+operator, kube-state-metrics, node-exporter), installed by Flux's helm-controller from a
+`HelmRelease`. The chart comes from `oci://ghcr.io/prometheus-community/charts` through
+an `OCIRepository` pinned by digest, and every image in the values is pinned by digest:
+the namespaces are selected by the digest-only policy, so an unpinned image is rejected.
+
+| Namespace | Runs | Pod Security |
+|---|---|---|
+| `monitoring` | Prometheus (2 days, at most 3 GB, 5 Gi local-path volume), Alertmanager, Grafana, operator, kube-state-metrics | enforce `baseline`, warn/audit `restricted` |
+| `monitoring-node` | node-exporter only (hostNetwork, hostPID, host filesystem read-only) | `privileged` |
+
+- k3s runs etcd, the scheduler, the controller manager and kube-proxy inside its own
+  binary, so those targets and their alerts are off. The default `TargetDown` alert is
+  off too; Phase 3 replaces it with one that has `for: 1m` and a `runbook_url`.
+- Alertmanager has no receiver yet (decision D1): alerts are read from its API
+  (`tools/drill.py`) or its UI. Brief 4 adds a receiver.
+- node-exporter's textfile collector reads `*.prom` files from
+  `/var/lib/node_exporter/textfile` on the node (created by `user_data`, root only),
+  mounted read-only at `/host/textfile`.
+- Nothing is exposed: every Service is `ClusterIP`, the security group has no ingress
+  rule (node-exporter's port 9100 on the node's own network is not reachable).
+- Grafana's admin password is random, created on the node by `user_data` with
+  `openssl rand` into the Secret `monitoring/grafana-admin`: never in git, `user_data`
+  or a log. Grafana's RBAC is namespaced and its sidecars watch `monitoring` only.
+- kube-state-metrics runs without the `secrets` and `configmaps` collectors, so its
+  ClusterRole cannot read Secret or ConfigMap data.
+
+Access through Session Manager (owner, on the node):
+
+```bash
+sudo k3s kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d; echo
+sudo k3s kubectl -n monitoring port-forward svc/kps-grafana 3000:80
+```
+
+To reach it from the laptop, forward a port through SSM
+(`AWS-StartPortForwardingSession` to the node's port 3000 while the port-forward runs).
+
+The `gitops` job checks in kind: HelmRelease Ready, all pods Ready and running by
+digest, only `ClusterIP` Services, host access only in `monitoring-node`, Grafana's
+password from the Secret and no Grafana ClusterRole, kube-state-metrics without access
+to Secrets, the limits of `monitoring-reconciler`, every scrape target `up`, and a test
+file in the textfile directory exported as a metric. `verify-digest` allows only an
+`OCIRepository` from prometheus-community and the `HelmRelease` that uses it, with
+read-only host mounts.
+
+To upgrade: new chart tag and digest in `source.yaml`, then the image tags and digests
+in `release.yaml` (render the chart with `helm template` and resolve each tag).
 
 ## Deploying a new image (owner)
 

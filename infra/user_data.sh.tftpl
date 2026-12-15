@@ -36,6 +36,10 @@ echo '${k3s_install_sha256}  /root/k3s-install.sh' | sha256sum -c -
 
 mkdir -p /etc/rancher/k3s /var/lib/rancher/k3s/server/logs
 
+# node-exporter's textfile collector reads *.prom files from here (mounted read-only
+# at /host/textfile). Only root writes: drills and Brief 4 put their metrics here.
+install -d -m 0755 -o root -g root /var/lib/node_exporter/textfile
+
 # Pod Security for namespaces without their own labels: enforce baseline,
 # warn and audit on restricted. Namespace "app" enforces restricted itself.
 cat > /etc/rancher/k3s/psa.yaml <<'EOF'
@@ -117,8 +121,29 @@ tar -xzf /root/project43-src.tar.gz -C "$SRC" --strip-components=1 \
   --wildcards '*/deploy/flux-system/*' '*/tools/flux-install.sh'
 KUBECTL="k3s kubectl" bash "$SRC/tools/flux-install.sh" "$SRC"
 
-# Wait (for the log only) until Flux has applied the app; the node is usable anyway.
+# ---------------------------------------------------------------- grafana admin
+# A random password, generated here and stored only in the cluster: never in git,
+# user_data or this log. Read it with
+#   k3s kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d
+# The namespace comes from Flux (Kustomization "policy"); Grafana waits for the Secret.
+for _ in $(seq 1 120); do
+  k3s kubectl get namespace monitoring >/dev/null 2>&1 && break
+  sleep 5
+done
+if ! k3s kubectl -n monitoring get secret grafana-admin >/dev/null 2>&1; then
+  ( umask 077
+    k3s kubectl -n monitoring create secret generic grafana-admin \
+      --from-literal=admin-user=admin \
+      --from-file=admin-password=<(openssl rand -base64 24 | tr -d '\n') >/dev/null ) \
+    && echo "grafana-admin secret created" \
+    || echo "grafana-admin secret NOT created (namespace monitoring missing?)"
+fi
+
+# Wait (for the log only) until Flux has applied the app and monitoring; the node is
+# usable anyway.
 k3s kubectl -n flux-system wait kustomization/app --for=condition=Ready --timeout=600s \
   || k3s kubectl -n flux-system get gitrepository,kustomization
+k3s kubectl -n flux-system wait kustomization/monitoring --for=condition=Ready --timeout=900s \
+  || k3s kubectl -n flux-system get kustomization,helmrelease -A
 
 echo "bootstrap done $(date -Is)"
