@@ -3,7 +3,8 @@ name: infra
 # validate: every change to infra/ (no AWS access).
 # plan:     pull requests, with the read-only plan role (state read, lock only).
 # apply:    main only, in the protected environment "infra" (owner approves each run),
-#           with the apply role. workflow_dispatch can replace the node (fresh-node test).
+#           with the apply role. It applies node_enabled=false, so it also stops a
+#           running node: start one with session.yml (tools/session.py start).
 # AWS access is GitHub OIDC only; plan and apply skip until the variable AWS_ENABLED
 # is "true" (set after the bootstrap).
 # Logs are public. Everything that contains the AWS account ID (role ARNs, the state
@@ -23,11 +24,6 @@ on:
       - "!infra/bootstrap/**"
       - ".github/workflows/infra.yml"
   workflow_dispatch:
-    inputs:
-      replace_node:
-        description: "Replace the node (fresh-node test: a new node must converge on its own)"
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -44,6 +40,8 @@ env:
   TF_VAR_node_instance_profile: ${{ vars.NODE_INSTANCE_PROFILE }}
   TF_VAR_subnet_id: ${{ vars.NODE_SUBNET_ID }}
   TF_VAR_security_group_id: ${{ vars.NODE_SECURITY_GROUP_ID }}
+  # The node installs Flux from this commit (validated as a 40-character SHA).
+  TF_VAR_git_commit: ${{ github.sha }}
 
 jobs:
   validate:
@@ -119,9 +117,9 @@ jobs:
       && vars.AWS_ENABLED == 'true'
     runs-on: ubuntu-24.04
     environment: infra
-    # One apply at a time, never cancelled half-way.
+    # One apply at a time across infra, session and reaper, never cancelled half-way.
     concurrency:
-      group: terraform-apply
+      group: terraform-project43
       cancel-in-progress: false
     permissions:
       contents: read
@@ -146,12 +144,8 @@ jobs:
           REGION: ${{ vars.AWS_REGION }}
         run: terraform init -lockfile=readonly -backend-config="bucket=$BUCKET" -backend-config="region=$REGION"
       - name: plan
-        env:
-          REPLACE_NODE: ${{ inputs.replace_node }}
         run: |
-          args=()
-          [[ "$REPLACE_NODE" == "true" ]] && args+=(-replace=aws_instance.node)
-          terraform plan -lock-timeout=5m -no-color -out=tfplan "${args[@]}" >/dev/null
+          terraform plan -lock-timeout=5m -no-color -out=tfplan >/dev/null
           {
             echo "## terraform plan"
             terraform show -json tfplan | jq -r '
@@ -162,10 +156,8 @@ jobs:
       - name: apply
         run: |
           started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          terraform apply -lock-timeout=5m -no-color tfplan >/dev/null
-          {
-            echo "## Applied ($started)"
-            echo "| | |"; echo "|---|---|"
-            echo "| Instance | \`$(terraform output -raw instance_id)\` |"
-            echo "| Shell | \`$(terraform output -raw ssm_session)\` |"
-          } >> "$GITHUB_STEP_SUMMARY"
+          terraform apply -lock-timeout=5m -no-color tfplan >/dev/null 2>"$RUNNER_TEMP/tf-err.txt" || {
+            # Errors are public too: mask instance IDs before they reach the log.
+            sed -E 's/i-[0-9a-f]{8,17}/i-<redacted>/g' "$RUNNER_TEMP/tf-err.txt" >&2; exit 1; }
+          # The summary is public: the node state only, no instance ID.
+          echo "## Applied ($started): node_enabled=$(terraform output -raw node_enabled)" >> "$GITHUB_STEP_SUMMARY"

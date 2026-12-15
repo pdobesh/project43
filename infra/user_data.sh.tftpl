@@ -106,12 +106,13 @@ done
 k3s kubectl wait --for=condition=Ready node/project43-node --timeout=300s
 
 # ---------------------------------------------------------------- flux
-# Flux comes from deploy/flux-system of this public repository (branch ${git_branch}),
-# the same source Flux then keeps syncing. No credentials: Flux only reads git.
+# Flux comes from deploy/flux-system of this public repository at the pinned commit
+# ${git_commit} (the run that started the node); Flux then keeps syncing branch
+# ${git_branch}. No credentials: Flux only reads git.
 SRC=/root/project43-src
 rm -rf "$SRC" && mkdir -p "$SRC"
 fetch /root/project43-src.tar.gz \
-  "https://codeload.github.com/${git_repository}/tar.gz/refs/heads/${git_branch}"
+  "https://codeload.github.com/${git_repository}/tar.gz/${git_commit}"
 tar -xzf /root/project43-src.tar.gz -C "$SRC" --strip-components=1 \
   --wildcards '*/deploy/flux-system/*' '*/tools/flux-install.sh'
 KUBECTL="k3s kubectl" bash "$SRC/tools/flux-install.sh" "$SRC"

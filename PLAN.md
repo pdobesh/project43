@@ -3,7 +3,9 @@
 Monitoring with alerts that link to runbooks, and three fault drills that are scripted,
 measured and repeatable. Evidence of every run is kept for Brief 5.
 
-Status: plan only (2026-12-15). Nothing created in GitHub or AWS for project43 yet.
+Status (2026-12-15): Phase 1 in progress. Repository `pdobesh/project43` exists (ruleset,
+environments `infra` and `cleanup`, Actions allowlist, Dependabot); PR 2 deployed the
+first project43 image. Nothing created in AWS for project43 yet.
 Working folder: `C:\pokusy\project43`.
 
 ---

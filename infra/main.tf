@@ -14,6 +14,7 @@ data "aws_ssm_parameter" "al2023" {
 # ---------------------------------------------------------------- node
 
 resource "aws_instance" "node" {
+  count                  = var.node_enabled ? 1 : 0
   ami                    = data.aws_ssm_parameter.al2023.value
   instance_type          = var.instance_type
   subnet_id              = var.subnet_id
@@ -27,14 +28,11 @@ resource "aws_instance" "node" {
     k3s_install_sha256 = var.k3s_install_sha256
     git_repository     = var.git_repository
     git_branch         = var.git_branch
+    git_commit         = var.git_commit
   })
-  # A changed bootstrap script means a new node: that is also the fresh-node test.
+  # A changed bootstrap script (or a session start at a newer commit) means a new node:
+  # every start is also the fresh-node test.
   user_data_replace_on_change = true
-
-  # Standard credits: a CPU-hungry node gets throttled instead of billed.
-  credit_specification {
-    cpu_credits = "standard"
-  }
 
   metadata_options {
     http_endpoint = "enabled"
