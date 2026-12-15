@@ -3,7 +3,7 @@
 # Pod Security or drop the digest-only label.
 #
 # monitoring       Prometheus, Alertmanager, Grafana, the operator, kube-state-metrics.
-#                  Pod Security enforce "baseline" (warn/audit "restricted").
+#                  Pod Security "restricted" (they all meet it, checked in kind).
 # monitoring-node  node-exporter only: it needs hostNetwork, hostPID and hostPath, so
 #                  this is the one namespace without Pod Security enforcement.
 # Both are selected by the digest-only policy: every image runs by digest.
@@ -12,7 +12,7 @@ kind: Namespace
 metadata:
   name: monitoring
   labels:
-    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted

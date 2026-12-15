@@ -179,7 +179,7 @@ the namespaces are selected by the digest-only policy, so an unpinned image is r
 
 | Namespace | Runs | Pod Security |
 |---|---|---|
-| `monitoring` | Prometheus (2 days, at most 3 GB, 5 Gi local-path volume), Alertmanager, Grafana, operator, kube-state-metrics | enforce `baseline`, warn/audit `restricted` |
+| `monitoring` | Prometheus (2 days, at most 3 GB, 5 Gi local-path volume), Alertmanager, Grafana, operator, kube-state-metrics | `restricted` |
 | `monitoring-node` | node-exporter only (hostNetwork, hostPID, host filesystem read-only) | `privileged` |
 
 - k3s runs etcd, the scheduler, the controller manager and kube-proxy inside its own

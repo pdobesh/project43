@@ -105,7 +105,7 @@ jobs:
           {
             echo "## terraform plan"
             terraform show -json tfplan | jq -r '
-              [.resource_changes[] | select(.change.actions != ["no-op"])
+              [(.resource_changes // [])[] | select(.change.actions != ["no-op"])
                | "- `\(.change.actions | join("+"))` \(.address)"]
               | if length == 0 then "No changes." else .[] end'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -149,7 +149,7 @@ jobs:
           {
             echo "## terraform plan"
             terraform show -json tfplan | jq -r '
-              [.resource_changes[] | select(.change.actions != ["no-op"])
+              [(.resource_changes // [])[] | select(.change.actions != ["no-op"])
                | "- `\(.change.actions | join("+"))` \(.address)"]
               | if length == 0 then "No changes." else .[] end'
           } >> "$GITHUB_STEP_SUMMARY"
