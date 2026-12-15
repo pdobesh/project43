@@ -28,4 +28,5 @@ k apply --server-side --force-conflicts -f "$OUT"
 
 k -n flux-system rollout status deploy/source-controller --timeout=300s
 k -n flux-system rollout status deploy/kustomize-controller --timeout=300s
+k -n flux-system rollout status deploy/helm-controller --timeout=300s
 echo "flux installed; syncing $(k -n flux-system get gitrepository project43 -o jsonpath='{.spec.url}')"

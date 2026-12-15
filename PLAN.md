@@ -3,9 +3,9 @@
 Monitoring with alerts that link to runbooks, and three fault drills that are scripted,
 measured and repeatable. Evidence of every run is kept for Brief 5.
 
-Status (2026-12-15): Phase 1 in progress. Repository `pdobesh/project43` exists (ruleset,
-environments `infra` and `cleanup`, Actions allowlist, Dependabot); PR 2 deployed the
-first project43 image. Nothing created in AWS for project43 yet.
+Status (2026-12-15): Phase 1 done (PR 3; bootstrap applied by the owner; first session:
+node Ready and app running 1 min 41 s after launch; stop leaves no instance; the
+project42 node is gone). Phase 2 in progress.
 Working folder: `C:\pokusy\project43`.
 
 ---
@@ -65,7 +65,7 @@ Working folder: `C:\pokusy\project43`.
 | `tools/session.py start\|stop` (wraps `session.yml`, waits for the node) | Phase 1 |
 | node-exporter textfile: hostPath `/var/lib/node_exporter/textfile`, mounted read-only at `/host/textfile`, `--collector.textfile.directory=/host/textfile` | Phase 2, same paths |
 | Prometheus, Alertmanager, rules in `deploy/monitoring/` | Phase 2–3 |
-| Alertmanager with a receiver the owner actually sees | Open decision D1 |
+| Alertmanager with a receiver the owner actually sees | D1: none in Brief 3, added in Brief 4 |
 | `rl-drill <drill> <step>`, a record per run in `results/` | Phases 4–6 (steps `inject`/`verify`/`cleanup`, as this brief names them; Brief 4 adapts) |
 | `runbooks/`, ADR template (ADR 0003), `docs/learning-log.md`, CLAUDE.md push gate | Phases 1, 3 |
 
@@ -90,10 +90,10 @@ Working folder: `C:\pokusy\project43`.
 | Timestamps | On the node, UTC (`date -u +%FT%T.%3NZ`); alert times from Prometheus, not from polling | One clock (chrony, Amazon Time Sync), no network delay in the numbers |
 | Commands for the owner | bash for WSL, `/mnt/c/...` paths | The app's terminal panel is WSL |
 
-**D1 (open, owner): Alertmanager receiver.** The brief does not need one: `drill.py` reads
-alerts from the API. Brief 4 wants a receiver the owner sees. Options: (a) none now, add in
-Brief 4; (b) email through SES (needs a verified address and IAM for the node); (c) a
-push service such as ntfy (a topic URL is a secret in a public repo). Recommendation: (a).
+**D1 (decided by the owner, 2026-12-15): Alertmanager receiver: none in Brief 3.** The
+brief does not need one: `drill.py` reads alerts from the API. Brief 4 adds a receiver the
+owner sees. Rejected for now: (b) email through SES (needs a verified address and IAM
+for the node); (c) a push service such as ntfy (a topic URL is a secret in a public repo).
 
 ## 2. Target layout (additions to project42)
 
@@ -164,7 +164,7 @@ prometheus:
     serviceMonitorSelectorNilUsesHelmValues: false
     resources: {requests: {cpu: 100m, memory: 400Mi}, limits: {memory: 1Gi}}
     storageSpec: local-path PVC 5Gi
-alertmanager: small requests; receiver per D1
+alertmanager: small requests; no receiver (D1)
 grafana: small requests, default dashboards on
 prometheus-node-exporter:
   namespaceOverride: monitoring-node   # the only privileged namespace
@@ -178,6 +178,19 @@ Access: Session Manager to the node and `k3s kubectl port-forward`, or SSM port 
 to the Grafana ClusterIP. Nothing is exposed. node-exporter uses `hostNetwork` and listens
 on port 9100 of the node: the security group has no ingress rule, and the Phase 2 checkpoint
 confirms that.
+
+As implemented (PR 4): chart 96.2.2 through an `OCIRepository` pinned by digest and
+`HelmRelease.chartRef` (stronger than a `HelmRepository`, which pins only the version);
+the namespaces live in `deploy/namespaces/monitoring.yaml` with `app`'s, applied by the
+Kustomization `policy`, and both carry the digest-only label; the operator's admission
+webhook and its certificate Job are off (two images fewer; Phase 3 checks rules with
+promtool); the Kustomization `monitoring` runs as `monitoring-reconciler` (HelmRelease
+and OCIRepository in `monitoring` only); kube-state-metrics has no `secrets` and
+`configmaps` collectors; `gitops` runs the stack in kind and checks pods, digests,
+Services, host access, Grafana's Secret and RBAC, scrape targets and the textfile
+collector. Left for later (security review, low): NetworkPolicies in `monitoring` and
+`app` (project42 PR 14 came after the copy), Pod Security `restricted` for `monitoring`
+(the gitops job prints a dry run), cosign verification of the Flux and chart images.
 
 Checkpoint: after 30 min idle only `Watchdog` (and `InfoInhibitor`) fire; all targets up;
 default dashboards have data; a test file in the textfile directory appears as a metric.
