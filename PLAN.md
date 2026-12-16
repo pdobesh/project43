@@ -121,9 +121,9 @@ tools/redact.py         masking for evidence (account IDs, ARNs, keys, e-mails, 
 tools/results_table.py
 tools/tests/            pytest for the four tools (redact.py with a case per pattern)
 runbooks/               disk-full.md oom-kill.md bad-release.md target-down.md
-postmortems/0001-<drill>.md   template only
+postmortems/TEMPLATE.md  copied to NNNN-<drill>.md in Phase 7
 results/                <date>-<drill>-<n>.json, evidence/<run>/ (redacted); raw/ gitignored
-docs/adr/0003-...md     why SSM documents with allowed values, not a shell
+docs/adr/0003-ssm-documents-not-a-shell.md, docs/adr/TEMPLATE.md
 docs/learning-log.md
 ```
 
@@ -430,7 +430,7 @@ As implemented (PR 10):
 
 - `disk-full` ×3, `oom-kill` ×3, `bad-release` ×1.
 - Follow each runbook by hand, fix what is unclear.
-- Write `postmortems/0001-<drill>.md`.
+- Write `postmortems/0001-<drill>.md` from `postmortems/TEMPLATE.md`.
 
 ## 4. GitHub Actions
 
@@ -449,7 +449,7 @@ As implemented (PR 10):
 ## 5. Acceptance (from the brief)
 
 - [ ] Two scripted drills ×3, `bad-release` ×1, all result files exist.
-- [ ] README table generated from the result files (`docs.yml` checks it).
+- [ ] README table generated from the result files (`drills.yml` checks it).
 - [ ] Every `runbook_url` opens a real runbook.
 - [ ] After `cleanup`, `verify` reports a healthy node and cluster.
 - [ ] Default dashboards show no false alerts (Phase 2 checkpoint, repeated at the end).
