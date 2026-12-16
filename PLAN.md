@@ -3,9 +3,10 @@
 Monitoring with alerts that link to runbooks, and three fault drills that are scripted,
 measured and repeatable. Evidence of every run is kept for Brief 5.
 
-Status (2026-12-15): Phase 1 done (PR 3; bootstrap applied by the owner; first session:
+Status (2026-12-16): Phase 1 done (PR 3; bootstrap applied by the owner; first session:
 node Ready and app running 1 min 41 s after launch; stop leaves no instance; the
-project42 node is gone). Phase 2 in progress.
+project42 node is gone). Phase 2 done (PR 4; its 30-minute idle check is still open, for
+the next node session). Audit fixes in PR 5. Phase 3 in progress.
 Working folder: `C:\pokusy\project43`.
 
 ---
@@ -223,6 +224,40 @@ Latency (`http_request_duration_seconds`) and traffic (`rate(http_requests_total
 dashboard, not alerted; the understanding check answers that honestly.
 
 `promtool test rules`: each rule fires exactly `for` after its condition, not before.
+
+As implemented (PR 6):
+
+- Rules and monitors live in `deploy/alerts/`, applied by a separate Flux Kustomization
+  `alerts` that depends on `monitoring`: their kinds are CRDs from the chart, so they
+  cannot be applied in the same Kustomization as the HelmRelease on a fresh cluster.
+  It runs as `monitoring-reconciler`, whose Role now also allows `prometheusrules`,
+  `servicemonitors` and `podmonitors` in `monitoring` (nothing else).
+- `loadgen` comes with this phase (planned under Decisions, Traffic): without it
+  `AppHighErrorRate` has no data. It runs the app image from the same kustomize
+  `images:` entry, so a digest bump moves both.
+- The app is scraped through its Service (`ServiceMonitor`), so the bad-release drill
+  shows as `TargetDown` as well as client errors; `loadgen` through a `PodMonitor`.
+- `AppPodRestarting` sums per pod and only counts the container `app` (a restarting
+  `loadgen` is not an app restart). `TargetDown` is `count by (namespace, job)`.
+- Runbooks are named after their alerts (`runbooks/<alert-in-kebab-case>.md`), not
+  after the drills as the target layout sketched: an alert can have causes other than
+  its drill. Each lists the drill that triggers it under "Known causes".
+- Tests are in `tests/alerts/` (outside the Flux path). The new workflow `monitoring`
+  (job `rules`) runs promtool 3.17.0 (checksum-verified, the same release as the
+  cluster's Prometheus) and checks what `deploy/alerts` may contain; `verify-digest`
+  rejects any workload there. The rest of the planned `monitoring.yml` (kubeconform,
+  render checks) is already covered by `verify-digest` and `gitops`.
+- Owner: add `rules` to the ruleset's required checks after its first run. Until then
+  its limits on monitors (no credentials, TLS, relabelling or other namespaces: a monitor
+  in `monitoring` could otherwise send Secrets of that namespace or Prometheus's token to
+  any address) only advise. `verify-digest` also rejects the chart values that add
+  monitors or scrape configs (`additionalServiceMonitors`, `additionalScrapeConfigs`, …).
+  Not done: `arbitraryFSAccessThroughSMs.deny`, which would also reject the chart's own
+  kubelet and API server monitors (they read the service account token file).
+
+Checkpoint: CI green (promtool tests, kind: rules healthy, targets up, no alert firing);
+on the next node session the same on the real node, together with the open Phase 2
+idle check.
 
 ### Phase 4 — SSM documents and node scripts
 

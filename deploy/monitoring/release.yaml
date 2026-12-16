@@ -44,7 +44,7 @@ spec:
 
     defaultRules:
       disabled:
-        # Replaced in deploy/monitoring by our own rule (for: 1m, runbook_url).
+        # Replaced in deploy/alerts by our own rule (for: 1m, runbook_url).
         TargetDown: true
 
     prometheusOperator:
