@@ -241,3 +241,31 @@ def test_evidence_command_prints_redacted(capsys):
     assert drill.main(["evidence", "cluster"], aws=FakeAws()) == 0
     out = capsys.readouterr().out
     assert ACCOUNT not in out and "<account-id>" in out
+
+
+@pytest.mark.parametrize("argv", [
+    ["evidence", "cluster"],
+    ["evidence", "pod", "--pod", "app-1"],
+    ["--profile", "mine", "evidence", "alerts"],
+    ["check-denied"],
+])
+def test_aws_profile_is_never_taken_from_the_subcommand(monkeypatch, argv):
+    """The AWS CLI profile comes from --profile only, not from the evidence profile."""
+    seen = []
+
+    class Recording(FakeAws):
+        def __init__(self, profile, region):
+            super().__init__()
+            seen.append(profile)
+
+        def ssm(self, instance, document, params, timeout=660):
+            raise drill.DrillError("AccessDeniedException")
+
+    monkeypatch.setattr(drill, "Aws", Recording)
+    drill.main(argv)
+    assert seen == ["mine" if "mine" in argv else drill.PROFILE]
+
+
+def test_missing_cli_is_a_clear_error():
+    with pytest.raises(drill.DrillError, match="not found on PATH"):
+        drill.run(["no-such-cli-rl-test", "x"])

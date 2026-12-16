@@ -5,10 +5,11 @@ measured and repeatable. Evidence of every run is kept for Brief 5.
 
 Status (2026-12-16): Phase 1 done (PR 3; bootstrap applied by the owner; first session:
 node Ready and app running 1 min 41 s after launch; stop leaves no instance; the
-project42 node is gone). Phase 2 done (PR 4; its 30-minute idle check is still open, for
-the next node session). Audit fixes in PR 5. Phase 3 done (PR 6). Phase 4 merged (PR 7, operator deny rules for Claude in PR 8);
-bootstrap applied by the owner 2026-12-16 (role and documents verified read-only); its
-checkpoint needs the next node session. Phase 5 done (PR 9). Phase 6 in progress.
+project42 node is gone). Phase 2 done (PR 4). Audit fixes in PR 5. Phase 3 done (PR 6).
+Phase 4 done (PR 7, operator deny rules for Claude in PR 8; bootstrap applied by the owner
+2026-12-16). Phase 5 done (PR 9). Phase 6 done (PR 10; docs, ADR 0003 and the learning
+log in PR 11). Node checkpoints of Phases 1–4 passed on 2026-12-16 (see "Checked on the
+node" under Phase 4). Next: Phase 7, the owner's drill runs.
 Working folder: `C:\pokusy\project43`.
 
 ---
@@ -208,8 +209,11 @@ The IAM change needs the owner's bootstrap apply. The kind
 run showed that every pod in `monitoring` meets Pod Security `restricted`, so that
 namespace enforces `restricted` (not `baseline` as planned).
 
-Checkpoint: after 30 min idle only `Watchdog` (and `InfoInhibitor`) fire; all targets up;
+Checkpoint: after 5 min idle only `Watchdog` (and `InfoInhibitor`) fire; all targets up;
 default dashboards have data; a test file in the textfile directory appears as a metric.
+(Planned as 30 min; shortened to 5 min by the owner on 2026-12-16 to keep node time
+short. Our rules all have `for: 1m`, so 5 minutes shows them; chart rules with a longer
+`for` (up to 15 min and more) are not covered by a 5-minute check.)
 
 ### Phase 3 — Alert rules and runbooks
 
@@ -312,6 +316,19 @@ As implemented (PR 7):
 - Owner: bootstrap apply with `operator_principal_arn`, then the `[profile
   project43-rl-operator]` block from the output in `~/.aws/config`. Claude never uses
   that profile.
+
+Checked on the node (2026-12-16, owner's session, outputs redacted by the drill runner):
+
+- Phase 1: node `Ready`, all five Flux Kustomizations and the HelmRelease `True`, app (2
+  pods) and loadgen running with 0 restarts.
+- Phase 2/3: about 1 h 50 min after start only `Watchdog` was active, and the 30-minute
+  `ALERTS` history held nothing else. A test file in the textfile directory appeared as
+  `rl_textfile_test 1` from node-exporter. Dashboards were not opened.
+- Phase 4: `check-denied` reported `AWS-RunShellScript` denied for the operator role;
+  every evidence profile exited 0, between 0.5 and 2.1 kB (`cluster` 2,127 B, `node`
+  1,748 B, `changes` 1,447 B, `pod` 1,089 B, `alerts` 539 B).
+- Found and fixed (PR 12): the evidence subcommand's positional argument overwrote the
+  AWS `--profile`; a missing `aws` on PATH now gives a one-line error.
 
 ### Phase 5 — Drills
 
@@ -452,7 +469,7 @@ As implemented (PR 10):
 - [ ] README table generated from the result files (`drills.yml` checks it).
 - [ ] Every `runbook_url` opens a real runbook.
 - [ ] After `cleanup`, `verify` reports a healthy node and cluster.
-- [ ] Default dashboards show no false alerts (Phase 2 checkpoint, repeated at the end).
+- [ ] No false alerts when idle (Phase 2 checkpoint, 5 min, repeated at the end).
 
 ## 6. Risks
 

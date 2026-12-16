@@ -80,7 +80,10 @@ def log(msg: str) -> None:
 
 def run(cmd: list[str]) -> str:
     """Run a command, return stdout; errors are redacted (AWS errors name the account)."""
-    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        raise DrillError(f"{cmd[0]} not found on PATH: run this in the WSL distribution with the AWS CLI") from None
     if result.returncode != 0:
         msg = result.stderr.strip() or result.stdout.strip()
         raise DrillError(redact.redact(f"{cmd[0]} {' '.join(cmd[1:3])} failed: {msg}")[0])
@@ -395,7 +398,8 @@ def main(argv: list[str] | None = None, aws: Aws | None = None) -> int:
     r.add_argument("drill", choices=DRILLS)
     r.add_argument("--run", type=int, help="run number (default: next free for this drill)")
     e = sub.add_parser("evidence", help="print one evidence profile (redacted)")
-    e.add_argument("profile", choices=PROFILES)
+    # dest differs from --profile (the AWS profile), which it would overwrite.
+    e.add_argument("evidence_profile", metavar="profile", choices=PROFILES)
     e.add_argument("--pod", default="none")
     sub.add_parser("check-denied", help="AWS-RunShellScript must be denied for this profile")
     args = ap.parse_args(argv)
@@ -408,7 +412,7 @@ def main(argv: list[str] | None = None, aws: Aws | None = None) -> int:
             return 0 if ok else 1
         inst = aws.instance()
         if args.cmd == "evidence":
-            inv = aws.evidence(inst, args.profile, args.pod)
+            inv = aws.evidence(inst, args.evidence_profile, args.pod)
             print(redact.redact(inv.stdout)[0], end="")
             return 0 if inv.code == 0 else 1
         try:
