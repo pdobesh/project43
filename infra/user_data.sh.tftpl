@@ -12,6 +12,8 @@ fetch() { curl -fsSL --proto '=https' --tlsv1.2 --retry 10 --retry-all-errors --
 # Security updates from the newest AL2023 release; replacing the node is the
 # way to get later ones (it rebuilds from git in minutes).
 dnf -y upgrade --releasever=latest
+# jq: the drill and evidence scripts print JSON lines; lsof: the disk-full drill.
+dnf -y install jq lsof
 
 # Kernel settings k3s expects with protect-kernel-defaults (it refuses to change them).
 cat > /etc/sysctl.d/90-kubelet.conf <<'EOF'
@@ -118,8 +120,19 @@ rm -rf "$SRC" && mkdir -p "$SRC"
 fetch /root/project43-src.tar.gz \
   "https://codeload.github.com/${git_repository}/tar.gz/${git_commit}"
 tar -xzf /root/project43-src.tar.gz -C "$SRC" --strip-components=1 \
-  --wildcards '*/deploy/flux-system/*' '*/tools/flux-install.sh'
+  --wildcards '*/deploy/flux-system/*' '*/tools/flux-install.sh' '*/node/*' '*/drills/*'
 KUBECTL="k3s kubectl" bash "$SRC/tools/flux-install.sh" "$SRC"
+
+# ---------------------------------------------------------------- drill scripts
+# The SSM documents <project>-rl-drill and -rl-evidence run /opt/rl/node/*.sh as root,
+# from this same commit. Owned by root, writable by root only.
+rm -rf /opt/rl
+install -d -m 0755 -o root -g root /opt/rl
+cp -R "$SRC/node" "$SRC/drills" /opt/rl/
+chown -R root:root /opt/rl
+chmod -R u=rwX,go=rX /opt/rl
+find /opt/rl -name '*.sh' -exec chmod 0755 {} +
+echo "drill scripts installed in /opt/rl at ${git_commit}"
 
 # ---------------------------------------------------------------- grafana admin
 # A random password, generated here and stored only in the cluster: never in git,

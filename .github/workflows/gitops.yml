@@ -14,6 +14,8 @@ on:
       - "deploy/**"
       - "tools/flux-install.sh"
       - "infra/user_data.sh.tftpl"
+      - "node/**"
+      - "drills/**"
       - ".github/workflows/gitops.yml"
   workflow_dispatch:
 
@@ -36,6 +38,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The scripts SSM runs as root on the node (node/, drills/): lint, and none of the
+      # commands that could put secrets into the public evidence (comments excluded).
+      - name: Node scripts, static checks
+        run: |
+          mapfile -t scripts < <(git ls-files 'node/*.sh' 'drills/*.sh' 'drills/**/*.sh')
+          shellcheck -x -S warning "${scripts[@]}"
+          # The one allowed mention of the k3s config is lib.sh's KUBECONFIG line, as a
+          # whole line.
+          bad=$(grep -inHE '(^|[^a-z_-])(env|printenv|journalctl|describe)([^a-z_-]|$)|secrets?([^a-z]|$)|environ|(-o|--output) *=? *(yaml|json|go-template|template)([^a-z]|$)|/etc/rancher/k3s|/var/lib/rancher/k3s/server|169\.254\.169\.254' \
+                  "${scripts[@]}" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' \
+                  | grep -vxE 'node/lib\.sh:[0-9]+:export KUBECONFIG=/etc/rancher/k3s/k3s\.yaml' || true)
+          if [[ -n "$bad" ]]; then echo "::error::forbidden in node scripts:"; echo "$bad"; exit 1; fi
+          echo "${#scripts[@]} scripts checked"
 
       - name: Create kind cluster
         uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
@@ -279,6 +295,47 @@ jobs:
           [[ -n "$seen" ]] && ok "textfile metric rl_ci_textfile_probe exported" || fail "textfile metric not exported"
 
           echo "TARGETS=${n:-0}" >> "$GITHUB_ENV"
+          exit $FAILED
+
+      # The same scripts against the kind cluster, as SSM would run them (kubectl through
+      # a "k3s kubectl" shim). Each profile: exit 0, JSON lines only, within its budget.
+      - name: Node scripts in kind
+        run: |
+          FAILED=0
+          ok()   { echo "PASS  $*"; }
+          fail() { echo "FAIL  $*"; FAILED=1; }
+          shim="$RUNNER_TEMP/shim"; mkdir -p "$shim"
+          printf '#!/bin/sh\n[ "$1" = kubectl ] && shift\nexec env KUBECONFIG="$HOME/.kube/config" kubectl "$@"\n' > "$shim/k3s"
+          chmod 0755 "$shim/k3s"
+          export PATH="$shim:$PATH"
+
+          pod=$(kubectl -n app get pods -l app.kubernetes.io/name=app -o jsonpath='{.items[0].metadata.name}')
+          for args in "cluster none" "pod $pod" "node none" "alerts none" "changes none"; do
+            # shellcheck disable=SC2086
+            out=$(bash node/evidence.sh $args) && rc=0 || rc=$?
+            p=${args%% *}
+            n=$(wc -c <<<"$out")
+            if [[ $rc -ne 0 ]]; then fail "evidence $p: exit $rc"
+            elif ! jq -e -s 'all(.[]; type == "object" and has("ts") and has("event"))' <<<"$out" >/dev/null; then fail "evidence $p: not JSON lines"
+            elif [[ "$(jq -r -s '.[-1].event' <<<"$out")" != end ]]; then fail "evidence $p: no end record"
+            elif (( n > 4500 )); then fail "evidence $p: $n characters"
+            else ok "evidence $p: $(jq -s '[.[] | select(.event == "section")] | length' <<<"$out") sections, $n characters"; fi
+          done
+          # The alerts profile sees this project's rules being evaluated.
+          bash node/evidence.sh alerts none | jq -e -s '[.[] | select(.event == "section" and .name == "active")] | length == 1' >/dev/null \
+            && ok "evidence alerts: active section present" || fail "evidence alerts: no active section"
+
+          expect_rc() { # expect_rc <code> <what> <command...>
+            local want=$1 what=$2 rc=0; shift 2
+            "$@" >/dev/null 2>&1 || rc=$?
+            [[ $rc -eq $want ]] && ok "$what: exit $rc" || fail "$what: exit $rc, expected $want"
+          }
+          expect_rc 2 "evidence unknown profile" bash node/evidence.sh secrets none
+          expect_rc 2 "evidence pod name with a shell character" bash node/evidence.sh pod 'x;id'
+          expect_rc 2 "evidence pod name that is a kubectl option" bash node/evidence.sh pod -v9
+          expect_rc 2 "evidence profile pod without a pod" bash node/evidence.sh pod none
+          expect_rc 2 "drill unknown drill" bash node/drill.sh rm-rf inject
+          expect_rc 2 "drill unknown step" bash node/drill.sh disk-full explode
           exit $FAILED
 
       - name: Summary

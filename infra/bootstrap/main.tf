@@ -6,6 +6,8 @@
 #     and "cleanup" (environment "cleanup": the nightly reaper, terminate only)
 #   - the k3s node's IAM role and instance profile (SSM only), so CI needs no IAM writes
 #   - the node's network (network.tf), so CI needs no network writes
+#   - the SSM documents for drills and evidence and the owner's operator role
+#     (operator.tf), so CI needs no SSM writes
 #   - a monthly cost budget with an e-mail alert
 # Its own state stays local (gitignored). Losing it is not fatal: everything can be imported.
 

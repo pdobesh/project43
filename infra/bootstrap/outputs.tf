@@ -52,3 +52,24 @@ output "gh_commands" {
     gh variable set AWS_ENABLED --body "true"
   EOT
 }
+
+output "operator_role_arn" {
+  description = "Role for drills and evidence from the laptop (contains the account ID: local only)"
+  value       = aws_iam_role.operator.arn
+}
+
+output "operator_aws_config" {
+  description = "Add to ~/.aws/config in WSL; source_profile is the profile of the user in operator_principal_arn."
+  value       = <<-EOT
+    [profile ${var.project}-rl-operator]
+    role_arn = ${aws_iam_role.operator.arn}
+    source_profile = <profile of the user in operator_principal_arn>
+    region = ${var.region}
+    duration_seconds = 3600
+  EOT
+}
+
+output "ssm_documents" {
+  description = "SSM documents the operator role may run"
+  value       = [aws_ssm_document.drill.name, aws_ssm_document.evidence.name]
+}
