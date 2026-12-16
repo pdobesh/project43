@@ -5,21 +5,25 @@
 # It then waits for the deployment to reach NEW_DIGEST (the digest bump PR merged),
 # then OLD_DIGEST (its git revert merged), and logs UTC times of each step.
 # Meanwhile it checks that a tag-only pod is rejected (server-side dry run).
-set -u
+# No -e: the wait loops expect commands that fail until the cluster gets there.
+set -uo pipefail
 NEW=${1:?new digest}
 OLD=${2:?old digest}
+for d in "$NEW" "$OLD"; do
+  [[ $d =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not a digest (sha256:<64 hex>): $d" >&2; exit 2; }
+done
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-K="k3s kubectl"
+K=(k3s kubectl)
 WAIT_S=${WAIT_S:-1800}
 
 log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
-src() { $K -n flux-system get gitrepository project43 -o jsonpath='{.status.artifact.revision}'; }
-applied() { $K -n flux-system get kustomization app -o jsonpath='{.status.lastAppliedRevision}'; }
+src() { "${K[@]}" -n flux-system get gitrepository project43 -o jsonpath='{.status.artifact.revision}'; }
+applied() { "${K[@]}" -n flux-system get kustomization app -o jsonpath='{.status.lastAppliedRevision}'; }
 dep() {
-  $K -n app get deploy app -o jsonpath='{.spec.template.spec.containers[0].image} {.metadata.generation} {.status.observedGeneration} {.status.replicas} {.status.updatedReplicas} {.status.readyReplicas}'
+  "${K[@]}" -n app get deploy app -o jsonpath='{.spec.template.spec.containers[0].image} {.metadata.generation} {.status.observedGeneration} {.status.replicas} {.status.updatedReplicas} {.status.readyReplicas}'
 }
 pods_on() { # number of app pods, and how many of them run digest $1 and are ready
-  $K -n app get pods -l app.kubernetes.io/name=app \
+  "${K[@]}" -n app get pods -l app.kubernetes.io/name=app \
     -o jsonpath='{range .items[*]}{.status.containerStatuses[0].imageID} {.status.containerStatuses[0].ready}{"\n"}{end}' |
     awk -v d="$1" 'NF { n++; if (index($1, d) && $2 == "true") ok++ } END { print n+0, ok+0 }'
 }
@@ -49,12 +53,12 @@ wait_for() { # $1 = digest, $2 = name
 
 log "node $(hostname), k3s $(k3s --version | head -1 | awk '{print $3}')"
 log "clock: $(chronyc tracking 2>/dev/null | grep -E '^(Reference ID|System time)' | tr -s ' ' | paste -sd ';')"
-$K -n flux-system get gitrepository,kustomization --no-headers 2>&1 | sed 's/^/  /'
-log "app image now: $($K -n app get deploy app -o jsonpath='{.spec.template.spec.containers[0].image}')"
+"${K[@]}" -n flux-system get gitrepository,kustomization --no-headers 2>&1 | sed 's/^/  /'
+log "app image now: $("${K[@]}" -n app get deploy app -o jsonpath='{.spec.template.spec.containers[0].image}')"
 
 # A pod that meets Pod Security "restricted", so only the image reference is wrong.
 log "tag-only pod, server-side dry run in namespace app:"
-cat <<'EOF' | $K create --dry-run=server -f - 2>&1 | sed 's/^/  /'
+cat <<'EOF' | "${K[@]}" create --dry-run=server -f - 2>&1 | sed 's/^/  /'
 {"apiVersion":"v1","kind":"Pod","metadata":{"name":"tag-only","namespace":"app"},
  "spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":10001,"seccompProfile":{"type":"RuntimeDefault"}},
  "containers":[{"name":"c","image":"ghcr.io/pdobesh/project43:latest","securityContext":{
@@ -63,7 +67,7 @@ EOF
 
 wait_for "$NEW" bump && wait_for "$OLD" revert
 rc=$?
-$K -n flux-system get gitrepository,kustomization --no-headers 2>&1 | sed 's/^/  /'
-$K -n app get pods -o wide --no-headers 2>&1 | sed 's/^/  /'
+"${K[@]}" -n flux-system get gitrepository,kustomization --no-headers 2>&1 | sed 's/^/  /'
+"${K[@]}" -n app get pods -o wide --no-headers 2>&1 | sed 's/^/  /'
 log "done rc=$rc"
 exit $rc

@@ -144,7 +144,8 @@ the security group or the default tags takes effect at the next `session.py star
 (source, kustomize and helm controllers, network policies on); the kustomization pins
 the three controller images by digest. `gotk-sync.yaml` holds what Flux syncs: this public
 repository over HTTPS, branch `main`, every minute, with four Kustomizations (prune and
-wait): `flux-system` (Flux itself), `policy` (admission policy, namespaces `app`,
+wait): `flux-system` (Flux itself), `policy` (admission policies: images by digest
+only, Services `ClusterIP` only; namespaces `app`,
 `monitoring` and `monitoring-node` with their labels from `deploy/namespaces/`, the
 identities `app-reconciler` and `monitoring-reconciler`), and `app` and `monitoring`,
 which wait for `policy`. `monitoring` is applied as `monitoring-reconciler`, which may
@@ -246,6 +247,14 @@ Pods in namespaces labelled `policy/digest-only=true` (namespace `app`) are reje
 `.claude/agents/public-repo-security.md` is a read-only Claude Code subagent for this
 public repository. Run it before every push and after any change to workflows, `infra/`,
 `deploy/` or the Dockerfile: in Claude Code, ask it to *use the public-repo-security agent*.
+
+Secrets are also checked twice by gitleaks with this repository's rules
+(`.gitleaks.toml`: the defaults plus AWS account IDs, ARNs with an account and personal
+e-mail addresses): the `pre-commit` hook on every local commit, and the `secrets-scan`
+workflow over the whole history on every pull request and push to `main` (also for
+commits made without the hook). On pull requests it uses the rules from `main`, so a
+pull request cannot loosen them. Its job `gitleaks` is to become a required check in the
+ruleset (owner's step, after its first run on `main`).
 
 The bootstrap state stays local and gitignored. Keep `terraform.tfstate` somewhere safe,
 or re-import if lost.

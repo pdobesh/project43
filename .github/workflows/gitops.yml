@@ -128,6 +128,24 @@ jobs:
               || fail "tag-only pod rejected for another reason: $out"
           fi
 
+          # Only ClusterIP Services in the labelled namespaces.
+          np_svc='{"apiVersion":"v1","kind":"Service","metadata":{"name":"np","namespace":"app"},
+            "spec":{"type":"NodePort","selector":{"x":"y"},"ports":[{"port":80}]}}'
+          if out=$(echo "$np_svc" | kubectl apply --dry-run=server -o name -f - 2>&1); then
+            fail "NodePort Service admitted in namespace app: $out"
+          else
+            [[ "$out" == *clusterip-only* ]] && ok "NodePort Service rejected by clusterip-only" \
+              || fail "NodePort Service rejected for another reason: $out"
+          fi
+          eip_svc='{"apiVersion":"v1","kind":"Service","metadata":{"name":"eip","namespace":"app"},
+            "spec":{"selector":{"x":"y"},"ports":[{"port":80}],"externalIPs":["10.0.0.1"]}}'
+          if out=$(echo "$eip_svc" | kubectl apply --dry-run=server -o name -f - 2>&1); then
+            fail "Service with externalIPs admitted in namespace app: $out"
+          else
+            [[ "$out" == *clusterip-only* ]] && ok "Service with externalIPs rejected by clusterip-only" \
+              || fail "Service with externalIPs rejected for another reason: $out"
+          fi
+
           # flux-system enforces Pod Security "restricted" and the controllers run there.
           enf=$(kubectl get ns flux-system -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')
           [[ "$enf" == restricted ]] && ok "flux-system enforces Pod Security restricted" || fail "flux-system enforce=$enf"

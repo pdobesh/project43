@@ -431,7 +431,6 @@ data "aws_iam_policy_document" "apply" {
     sid = "ManageProjectInstances"
     actions = [
       "ec2:TerminateInstances", "ec2:StartInstances", "ec2:StopInstances",
-      "ec2:ModifyInstanceAttribute",
       "ec2:AssociateIamInstanceProfile", "ec2:ReplaceIamInstanceProfileAssociation",
       "ec2:DisassociateIamInstanceProfile",
       "ec2:CreateTags", "ec2:DeleteTags",
@@ -444,22 +443,13 @@ data "aws_iam_policy_document" "apply" {
     }
   }
 
-  # ModifyInstanceAttribute must not turn the node into a bigger (pricier) type.
+  # The node is replaced, never modified in place (count on/off, user_data replaces).
+  # No attribute change at all: not the type, the security groups or the user data.
   statement {
-    sid       = "DenyInstanceTypeChange"
+    sid       = "DenyModifyInstanceAttribute"
     effect    = "Deny"
     actions   = ["ec2:ModifyInstanceAttribute"]
     resources = ["*"]
-    condition {
-      test     = "Null"
-      variable = "ec2:Attribute/InstanceType"
-      values   = ["false"]
-    }
-    condition {
-      test     = "StringNotEquals"
-      variable = "ec2:Attribute/InstanceType"
-      values   = var.allowed_instance_types
-    }
   }
 
   # The project tag on an instance cannot be removed or changed.
