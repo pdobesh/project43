@@ -272,7 +272,7 @@ root. Nothing takes free-form input:
   `operator_aws_config`): only these two documents, only on the project's node. The CI
   roles have no SSM rights.
 
-Example, from the owner's WSL:
+By hand, from the owner's WSL (`tools/drill.py` below does this for you):
 
 ```bash
 P=project43-rl-operator
@@ -291,8 +291,54 @@ The drills (`disk-full`, `oom-kill`, `bad-release`) and what each step prints ar
 [drills/README.md](drills/README.md); each drill's README holds its hypothesis. The
 `flux` check runs all three in kind on every pull request: `oom-kill` and
 `bad-release` must fire their alerts within the maximum in `expected.json`, and
-`verify` must report a healthy cluster after every `cleanup`. `tools/drill.py`
-(Phase 6) wraps the commands above.
+`verify` must report a healthy cluster after every `cleanup`.
+
+## Running a drill (owner)
+
+`tools/drill.py` (standard library and the AWS CLI, profile `project43-rl-operator`)
+runs one drill end to end and records it. From WSL, with a session running
+(`python3 tools/session.py start`):
+
+```bash
+cd /mnt/c/pokusy/project43
+python3 tools/drill.py check-denied            # AWS-RunShellScript must be denied
+python3 tools/drill.py evidence cluster        # any profile, printed redacted
+python3 tools/drill.py run disk-full           # inject, wait for the alert, cleanup, record
+python3 tools/results_table.py                 # refresh the table below
+```
+
+`run` takes evidence before, injects, polls the alerts every 10 s until every expected
+alert fires, cleans up, verifies, waits until the alerts resolve, and takes evidence
+after. Alert times come from Prometheus: pending is the alert's `activeAt`, firing is
+`activeAt` + the rule's 1 minute, resolved is the end of the firing interval in the
+`ALERTS` history. It refuses to start while an expected alert is still active (for
+`oom-kill`, about 5.5 minutes after the previous kill).
+
+| Path | In git | What |
+|---|---|---|
+| `results/raw/<run>/` | no (gitignored) | everything SSM returned, as is |
+| `results/evidence/<run>/` | yes | the same files after `tools/redact.py` |
+| `results/<run>.json` | yes | times, seconds per interval, within the maxima, health after cleanup; written from the redacted files |
+
+Before committing, read the evidence: `redact.py` masks account IDs, ARNs, access key
+IDs, tokens, private keys and secret values, e-mail addresses, instance IDs and public
+IPs, and the pre-commit hook and the `drills` workflow refuse anything it would still
+mask in `results/`. Also set, in your shell only, the exact values that must never
+appear, so they are masked wherever they are:
+
+```bash
+export RL_REDACT_LITERALS="<account ID>,<state bucket name>"
+```
+
+## Drill results
+
+<!-- results:begin (tools/results_table.py) -->
+Seconds: median (min–max). Generated from `results/*.json`; do not edit by hand.
+
+| Drill | Alert | Runs | Inject → firing | Firing → mitigated | Mitigated → resolved | Within max | Healthy after |
+|---|---|---|---|---|---|---|---|
+| – | – | 0 | – | – | – | – | – |
+<!-- results:end -->
 
 ## Deploying a new image (owner)
 

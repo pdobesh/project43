@@ -77,13 +77,13 @@ active_alerts() {
 }
 
 # Every alert's pending and firing intervals in the last 30 minutes, from the ALERTS
-# series at the rules' 30 s evaluation step: the times come from Prometheus, not from
-# polling.
+# series in 10 s steps (the rules are evaluated every 30 s; gaps up to 30 s are one
+# interval): the times come from Prometheus, not from polling.
 alert_history() {
   local end start
   end=$(date -u +%s)
   start=$((end - 1800))
-  prom "query_range?query=ALERTS&start=$start&end=$end&step=30" | jq -c '
+  prom "query_range?query=ALERTS&start=$start&end=$end&step=10" | jq -c '
     .data.result[] | .metric as $m | [.values[][0]] as $t
     | {alert: $m.alertname, state: $m.alertstate,
        intervals: (reduce $t[] as $x ([];
