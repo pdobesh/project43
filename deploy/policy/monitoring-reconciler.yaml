@@ -1,6 +1,7 @@
-# The identity Flux uses for the Kustomization "monitoring" (spec.serviceAccountName):
-# kustomize-controller may apply only the chart source and the HelmRelease in namespace
-# "monitoring", so raw manifests under deploy/monitoring cannot add RBAC, cluster-wide
+# The identity Flux uses for the Kustomizations "monitoring" and "alerts"
+# (spec.serviceAccountName): kustomize-controller may apply only the chart source, the
+# HelmRelease, alert rules and scrape monitors in namespace "monitoring", so raw
+# manifests under deploy/monitoring and deploy/alerts cannot add RBAC, cluster-wide
 # objects or pods. What the chart installs is done by helm-controller (cluster-admin)
 # from the pinned chart and values: that is bounded by the checks in verify-digest
 # (fields, values and host mounts allowed), not by this Role.
@@ -22,6 +23,9 @@ rules:
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [source.toolkit.fluxcd.io]
     resources: [ocirepositories]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [monitoring.coreos.com]
+    resources: [prometheusrules, servicemonitors, podmonitors]
     verbs: [get, list, watch, create, update, patch, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

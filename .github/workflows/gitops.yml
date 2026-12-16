@@ -75,10 +75,10 @@ jobs:
 
       # Flux may first apply main (the source before the patch), so wait for the
       # revision under test, not just for Ready.
-      - name: Flux applies policy, app and monitoring
+      - name: Flux applies policy, app, monitoring and alerts
         run: |
           # Attempts of 3 s: monitoring pulls the chart and eight images.
-          for spec in policy:100 app:100 monitoring:300; do
+          for spec in policy:100 app:100 monitoring:300 alerts:100; do
             ks=${spec%%:*}
             ok=
             for _ in $(seq 1 "${spec##*:}"); do
@@ -109,12 +109,17 @@ jobs:
           ok()   { echo "PASS  $*"; }
           fail() { echo "FAIL  $*"; FAILED=1; }
 
-          want=$(kubectl kustomize deploy/app | yq -r 'select(.kind=="Deployment") | .spec.template.spec.containers[0].image')
-          got=$(kubectl -n app get deploy/app -o jsonpath='{.spec.template.spec.containers[0].image}')
-          [[ "$got" == "$want" ]] && ok "running image is the digest from git: $got" || fail "image $got != $want"
+          for d in app loadgen; do
+            want=$(kubectl kustomize deploy/app \
+              | yq -r "select(.kind==\"Deployment\" and .metadata.name==\"$d\") | .spec.template.spec.containers[0].image")
+            got=$(kubectl -n app get "deploy/$d" -o jsonpath='{.spec.template.spec.containers[0].image}')
+            [[ -n "$want" && "$got" == "$want" ]] && ok "$d runs the digest from git: $got" || fail "$d image $got != $want"
+          done
 
           ready=$(kubectl -n app get deploy/app -o jsonpath='{.status.readyReplicas}')
-          [[ "$ready" == "2" ]] && ok "2 replicas ready" || fail "ready replicas: ${ready:-0}"
+          [[ "$ready" == "2" ]] && ok "app: 2 replicas ready" || fail "app ready replicas: ${ready:-0}"
+          kubectl -n app rollout status deploy/loadgen --timeout=120s >/dev/null \
+            && ok "loadgen ready" || fail "loadgen not ready"
 
           # A pod that meets Pod Security "restricted", so only the image reference is wrong.
           tag_pod='{"apiVersion":"v1","kind":"Pod","metadata":{"name":"tag-only","namespace":"app"},
@@ -205,26 +210,62 @@ jobs:
           [[ "$(kubectl auth can-i list secrets -A --as="$ksm" 2>/dev/null)" == no ]] \
             && ok "kube-state-metrics cannot list Secrets" || fail "kube-state-metrics can list Secrets"
 
-          # The Kustomization "monitoring" runs as monitoring-reconciler: only its two kinds.
+          # The Kustomizations "monitoring" and "alerts" run as monitoring-reconciler:
+          # only their five kinds, only in namespace monitoring.
           sa=system:serviceaccount:flux-system:monitoring-reconciler
           can() { kubectl auth can-i --as="$sa" "$@" 2>/dev/null; }
           [[ "$(can create helmreleases.helm.toolkit.fluxcd.io -n monitoring)" == yes ]] \
             && ok "monitoring-reconciler manages the HelmRelease" || fail "monitoring-reconciler cannot manage HelmReleases"
+          [[ "$(can create prometheusrules.monitoring.coreos.com -n monitoring)" == yes ]] \
+            && ok "monitoring-reconciler manages PrometheusRules in monitoring" || fail "monitoring-reconciler cannot manage PrometheusRules"
           for denied in "create clusterrolebindings" "create pods -n monitoring-node" "create daemonsets -n monitoring" \
-                        "create secrets -n monitoring" "patch namespaces"; do
+                        "create secrets -n monitoring" "patch namespaces" \
+                        "create servicemonitors.monitoring.coreos.com -n app" \
+                        "create prometheusrules.monitoring.coreos.com -n kube-system" \
+                        "create scrapeconfigs.monitoring.coreos.com -n monitoring" \
+                        "create probes.monitoring.coreos.com -n monitoring" \
+                        "create alertmanagerconfigs.monitoring.coreos.com -n monitoring"; do
             # shellcheck disable=SC2086
             [[ "$(can $denied)" == no ]] && ok "monitoring-reconciler denied: $denied" || fail "monitoring-reconciler allowed: $denied"
           done
 
-          # Scrape targets: wait until every active target has been scraped and is up.
+          # Scrape targets: wait until every active target has been scraped and is up,
+          # including the app's and loadgen's (their monitors reach Prometheus through
+          # the operator and a config reload, after the Kustomization "alerts").
           down=
-          for _ in $(seq 1 40); do
+          jobs_up() { prom targets | jq -r '[.data.activeTargets[] | select(.health == "up") | .labels.job]
+            | (map(select(. == "app")) | length | tostring) + " " + (map(select(. == "monitoring/loadgen")) | length | tostring)'; }
+          for _ in $(seq 1 50); do
             down=$(prom targets | jq -r '.data.activeTargets[] | select(.health != "up") | "\(.labels.job) \(.health)"')
             n=$(prom targets | jq '.data.activeTargets | length')
-            [[ -z "$down" && "$n" -gt 0 ]] && break
+            read -r n_app n_loadgen <<<"$(jobs_up)"
+            [[ -z "$down" && "$n_app" -ge 1 && "$n_loadgen" -ge 1 ]] && break
             sleep 6
           done
           [[ -z "$down" ]] && ok "all $n scrape targets up" || fail "targets not up: $down"
+          [[ "$n_app" -eq 2 ]] && ok "job app: 2 targets up" || fail "job app: $n_app targets up"
+          [[ "$n_loadgen" -eq 1 ]] && ok "job monitoring/loadgen: 1 target up" || fail "job monitoring/loadgen: $n_loadgen targets up"
+
+          # This project's rules are loaded and evaluate without errors.
+          rules=$(prom rules | jq -r '.data.groups[] | select(.name == "project43.alerts") | .rules[]
+            | "\(.name) \(.health)"' | sort | tr '\n' ' ')
+          [[ "$rules" == "AppHighErrorRate ok AppPodRestarting ok DrillFilesystemAlmostFull ok TargetDown ok " ]] \
+            && ok "rules loaded and healthy: $rules" || fail "rules: ${rules:-none}"
+
+          # loadgen's requests reach the app and succeed.
+          sent=
+          for _ in $(seq 1 20); do
+            sent=$(prom 'query?query=sum(loadgen_requests_total%7Bcode%3D~%222..%22%7D)' | jq -r '.data.result[0].value[1] // "0"')
+            [[ "${sent%.*}" -gt 0 ]] && break
+            sleep 6
+          done
+          [[ "${sent%.*}" -gt 0 ]] && ok "loadgen: $sent successful requests scraped" || fail "no successful loadgen requests in Prometheus"
+
+          # A healthy cluster fires none of this project's alerts.
+          firing=$(prom alerts | jq -r '.data.alerts[] | select(.state == "firing")
+            | select(.labels.alertname | test("^(AppHighErrorRate|AppPodRestarting|DrillFilesystemAlmostFull|TargetDown)$"))
+            | .labels.alertname' | sort -u | tr '\n' ' ')
+          [[ -z "$firing" ]] && ok "none of this project's alerts firing" || fail "firing: $firing"
 
           # Textfile collector: a file in the host directory becomes a metric.
           docker exec gitops-control-plane sh -c \

@@ -19,7 +19,9 @@ digest and carries an SBOM and build provenance. A rollback is `git revert`.
 | `app/` | Service (`/health`, `/metrics`, `/work`, drill hooks), pytest, Dockerfile |
 | `infra/bootstrap/` | One-time, by the owner: S3 state bucket, GitHub OIDC, IAM roles for CI, node role, network (VPC, subnet, security group), budget alert |
 | `infra/` | EC2 node with k3s and Flux in `user_data`, applied by `infra.yml` |
-| `deploy/` | kustomize for the app (`app/`), admission policy (`policy/`), Flux (`flux-system/`) |
+| `deploy/` | kustomize for the app and `loadgen` (`app/`), admission policies (`policy/`), Flux (`flux-system/`), monitoring (`monitoring/`), alert rules and scrape monitors (`alerts/`) |
+| `runbooks/` | One runbook per alert, linked from its `runbook_url` |
+| `tests/alerts/` | promtool unit tests for the alert rules |
 | `.github/workflows/` | *(phase 2+)* app pipeline, digest verification, Terraform plan/apply |
 
 ## The service
@@ -185,7 +187,7 @@ the namespaces are selected by the digest-only policy, so an unpinned image is r
 
 - k3s runs etcd, the scheduler, the controller manager and kube-proxy inside its own
   binary, so those targets and their alerts are off. The default `TargetDown` alert is
-  off too; Phase 3 replaces it with one that has `for: 1m` and a `runbook_url`.
+  off too; `deploy/alerts` replaces it (see Alerts below).
 - Alertmanager has no receiver yet (decision D1): alerts are read from its API
   (`tools/drill.py`) or its UI. Brief 4 adds a receiver.
 - node-exporter's textfile collector reads `*.prom` files from
@@ -219,6 +221,37 @@ read-only host mounts.
 
 To upgrade: new chart tag and digest in `source.yaml`, then the image tags and digests
 in `release.yaml` (render the chart with `helm template` and resolve each tag).
+
+## Alerts (`deploy/alerts/`) and runbooks (`runbooks/`)
+
+This project's alerts, applied by the Flux Kustomization `alerts` once `monitoring` is
+Ready (their kinds are CRDs from the chart), as `monitoring-reconciler`:
+
+| Alert | Fires when (for 1 minute) | Severity | Runbook |
+|---|---|---|---|
+| `AppHighErrorRate` | over 5 % of `loadgen`'s requests in the last minute without a 2xx answer | critical | [app-high-error-rate](runbooks/app-high-error-rate.md) |
+| `AppPodRestarting` | an `app` container restarted in the last 5 minutes | warning | [app-pod-restarting](runbooks/app-pod-restarting.md) |
+| `DrillFilesystemAlmostFull` | `/var/lib/rl-drill` has under 10 % free | warning | [drill-filesystem-almost-full](runbooks/drill-filesystem-almost-full.md) |
+| `TargetDown` | a scrape target of a job is down | warning | [target-down](runbooks/target-down.md) |
+
+- Traffic comes from `loadgen` (`deploy/app/loadgen.yaml`): the app image, by the same
+  digest, running a short Python loop that calls `app:80/work` twice a second and
+  counts the results in `loadgen_requests_total{code}` (`"error"` when no answer
+  arrives). The error rate is measured from the client's side.
+- Prometheus scrapes the app through its Service (`ServiceMonitor`, so a Service that
+  points at the wrong port shows as a target that is down) and `loadgen`'s pods
+  (`PodMonitor`).
+- Latency (`http_request_duration_seconds`) and traffic are on dashboards, not alerted.
+- The `monitoring` workflow (job `rules`) checks the content of `deploy/alerts`: only
+  these three kinds in `monitoring`, monitors for namespace `app` without credentials or
+  TLS settings, every alert with `for: 1m`, a severity, a summary, a description and a
+  `runbook_url` to an existing runbook; then `promtool check rules` and
+  `promtool test rules` with [`tests/alerts/`](tests/alerts/alerts.test.yaml): each
+  alert fires exactly one minute after its condition starts, not before, and similar
+  series that must not alert do not.
+- `gitops` checks in kind: the rules are loaded and healthy, the `app` and `loadgen`
+  targets are up, `loadgen`'s successful requests reach Prometheus, and none of these
+  alerts fires on a healthy cluster.
 
 ## Deploying a new image (owner)
 

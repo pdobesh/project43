@@ -17,6 +17,17 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/imagePullPolicy
         value: Never
+  # loadgen runs the same script with the image under test.
+  - target:
+      kind: Deployment
+      name: loadgen
+    patch: |
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: project43:ci
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
   # A tag-only local image cannot satisfy the digest policy, so this namespace
   # is not selected by it. The policy itself is tested separately.
   - target:

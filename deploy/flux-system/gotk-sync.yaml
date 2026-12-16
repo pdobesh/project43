@@ -1,13 +1,17 @@
 # What Flux syncs: this public repository over HTTPS, branch main, every minute.
 #
 #   flux-system  ./deploy/flux-system  Flux itself and this file (upgrades via git)
-#   policy       ./deploy/policy       digest-only admission policy, namespace app,
-#                                      the identity app-reconciler
+#   policy       ./deploy/policy       admission policies (digest-only, ClusterIP-only),
+#                                      the namespaces, the identities app-reconciler and
+#                                      monitoring-reconciler
 #   app          ./deploy/app          the service, applied as app-reconciler (only
 #                                      Deployments and Services in namespace app)
 #   monitoring   ./deploy/monitoring   kube-prometheus-stack (HelmRelease, installed by
 #                                      helm-controller), applied as monitoring-reconciler
 #                                      (only the HelmRelease and its OCIRepository)
+#   alerts       ./deploy/alerts       alert rules and scrape monitors, after monitoring
+#                                      (their kinds are the chart's CRDs), applied as
+#                                      monitoring-reconciler
 #
 # prune: objects removed from git are removed from the cluster.
 # wait:  a Kustomization is Ready only when its objects are healthy, so a bad image
@@ -31,6 +35,7 @@ spec:
     !/deploy/namespaces/
     !/deploy/app/
     !/deploy/monitoring/
+    !/deploy/alerts/
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -101,3 +106,24 @@ spec:
   wait: true
   # The first install pulls eight images and the chart's CRDs (HelmRelease timeout 10m).
   timeout: 15m
+---
+# Alert rules and scrape monitors. Their kinds are CRDs from the chart, so this waits
+# for "monitoring" (HelmRelease Ready) and runs as the same narrow identity.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: alerts
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: monitoring
+  serviceAccountName: monitoring-reconciler
+  interval: 10m
+  retryInterval: 1m
+  path: ./deploy/alerts
+  sourceRef:
+    kind: GitRepository
+    name: project43
+  prune: true
+  wait: true
+  timeout: 3m

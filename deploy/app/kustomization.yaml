@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - deployment.yaml
   - service.yaml
+  - loadgen.yaml
 images:
   # Written by tools/bump_digest.py. Deploy by digest only, never by tag.
   # Every pull request verifies its provenance and SBOM attestations (verify-digest.yml).

@@ -1,7 +1,7 @@
 name: verify-digest
 
 # Every image the cluster would run (deploy/app, deploy/policy, deploy/flux-system,
-# deploy/monitoring, rendered by kustomize) must be pinned by digest. The app image must
+# deploy/monitoring, deploy/alerts, rendered by kustomize) must be pinned by digest. The app image must
 # carry provenance and SBOM attestations signed by this repository's app.yml workflow on
 # main; the Flux controllers must come from ghcr.io/fluxcd; the monitoring chart and
 # every image in its values are pinned by digest (the gitops job then checks the
@@ -39,9 +39,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # Flux applies four trees with these rules for every "image:" field:
+      # Flux applies five trees with these rules for every "image:" field:
       #   deploy/app          only this repository's image, by digest (attested below)
       #   deploy/policy       no workloads at all
+      #   deploy/alerts       no workloads at all
       #   deploy/flux-system  only the Flux controllers from ghcr.io/fluxcd, by digest
       #   deploy/monitoring   no image strings; the chart by digest, every image map in
       #                       the HelmRelease values with a digest
@@ -67,6 +68,10 @@ jobs:
           policy=$(img_of deploy/policy)
           [[ -z "$policy" ]] || err deploy/policy "must not run workloads: $policy"
 
+          # Alert rules and monitors only (the monitoring workflow checks their content).
+          alerts=$(img_of deploy/alerts)
+          [[ -z "$alerts" ]] || err deploy/alerts "must not run workloads: $alerts"
+
           flux=$(img_of deploy/flux-system)
           while read -r img; do
             [[ "$img" =~ ^ghcr\.io/fluxcd/(source|kustomize|helm)-controller(:[^@]+)?@sha256:[0-9a-f]{64}$ ]] \
@@ -91,7 +96,11 @@ jobs:
             || err deploy/monitoring "HelmRelease spec fields: $spec_keys"
           extra=$(yq -r 'select(.kind == "HelmRelease") | .spec.values | .. | select(tag == "!!map") | keys | .[]
                   | select(. == "extraManifests" or . == "extraVolumes" or . == "extraVolumeMounts"
-                           or . == "sidecarHostVolumeMounts" or . == "hostRootFsMount")' <<<"$mon_render" | sort -u | tr '\n' ' ')
+                           or . == "sidecarHostVolumeMounts" or . == "hostRootFsMount"
+                           or . == "additionalServiceMonitors" or . == "additionalPodMonitors"
+                           or . == "additionalScrapeConfigs" or . == "additionalScrapeConfigsSecret"
+                           or . == "additionalAlertManagerConfigs" or . == "additionalAlertManagerConfigsSecret"
+                           or . == "additionalRulesForClusterRole")' <<<"$mon_render" | sort -u | tr '\n' ' ')
           [[ -z "$extra" ]] || err deploy/monitoring "values not allowed here: $extra"
           mon=$(img_of deploy/monitoring)
           [[ -z "$mon" ]] || err deploy/monitoring "image strings outside the HelmRelease values: $mon"
