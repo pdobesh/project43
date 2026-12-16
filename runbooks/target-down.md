@@ -54,6 +54,8 @@ Commands run on the node; see [Getting to the cluster](README.md#getting-to-the-
 
 - A bad change in git: revert it with a pull request. Flux applies `main` within about
   1–2 minutes of the merge.
+- Drift with Flux suspended (`SUSPENDED True` in `k -n flux-system get kustomization`):
+  resume it; Flux restores git's state.
 - A crashing pod: for the app see [app-pod-restarting.md](app-pod-restarting.md); for
   the monitoring stack, `k -n monitoring describe pod <pod>` and its events.
 
@@ -65,5 +67,5 @@ evaluation.
 ## Known causes
 
 - **Drill `bad-release`**: the app Service's `targetPort` points at a port nothing
-  listens on, so the `app` job's targets are down, together with
-  [AppHighErrorRate](app-high-error-rate.md).
+  listens on (changed in the cluster, Flux's `app` suspended), so the `app` job's
+  targets are down, together with [AppHighErrorRate](app-high-error-rate.md).

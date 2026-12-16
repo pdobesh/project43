@@ -6,7 +6,9 @@ measured and repeatable. Evidence of every run is kept for Brief 5.
 Status (2026-12-16): Phase 1 done (PR 3; bootstrap applied by the owner; first session:
 node Ready and app running 1 min 41 s after launch; stop leaves no instance; the
 project42 node is gone). Phase 2 done (PR 4; its 30-minute idle check is still open, for
-the next node session). Audit fixes in PR 5. Phase 3 done (PR 6). Phase 4 in progress.
+the next node session). Audit fixes in PR 5. Phase 3 done (PR 6). Phase 4 merged (PR 7, operator deny rules for Claude in PR 8);
+bootstrap applied by the owner 2026-12-16 (role and documents verified read-only); its
+checkpoint needs the next node session. Phase 5 in progress.
 Working folder: `C:\pokusy\project43`.
 
 ---
@@ -337,6 +339,41 @@ Hypotheses (each drill README, before the first run):
 | disk-full | `DrillFilesystemAlmostFull` | scrape 30 s + eval 30 s + `for` 1 m ≈ 1.5–2 min after inject |
 | oom-kill | `AppPodRestarting` | kube-state-metrics scrape + eval + 1 m ≈ 1.5–2 min after the kill |
 | bad-release | `AppHighErrorRate`, `TargetDown` | merge → applied 75–96 s (measured in Brief 2) + rate window + 1 m ≈ 3–4 min after merge |
+
+As implemented (PR 9):
+
+- **bad-release is a change on the node, not a merge.** The pull request with
+  `broken.patch` cannot pass: the required check `flux` runs the commit in kind and fails
+  when the app's targets are down and loadgen gets no answers (owner's decision,
+  2026-12-16). `inject` suspends Flux's Kustomization `app` and sets the Service's
+  `targetPort` to 8081 (drift); `cleanup` resumes Flux, which restores git's state. It
+  is scripted like the other two and can run three times. The PR with `broken.patch` is
+  opened once by hand to show CI stopping it. Its hypothesis: both alerts within
+  2–2.5 min of `injected`, resolved within 1.5 min of `mitigated`.
+- Every step prints events (`inject_start`, `injected` = t_inject, `mitigated` =
+  t_mitigated, `cleaned`, `state`, `health`, `error`), listed in `drills/README.md`.
+  `oom-kill`'s `injected` also carries `killed_at`, the kubelet's time of the kill.
+- `health` (in `node/lib.sh`, printed by every `verify`): node Ready, app and loadgen
+  fully ready, every Flux Kustomization that is not suspended Ready, and nothing left
+  over (mount, image, unit, injector, changed Service, suspended `app`).
+- `expected.json`: alerts, `detect_from`, expected and maximum seconds to firing and to
+  resolved, the hypothesis in words. `oom-kill` resolves only when the restart leaves
+  the 5-minute window (about 5.5 min), whatever cleanup does.
+- `disk-full` leaves 4 % free (the alert is under 10 %), with `-m 0` so no blocks are
+  reserved; `oom-kill`'s injector has a 64 MiB limit, no token and a 300 s deadline.
+- `DRILL_HOOKS=on` in `deploy/app`; `ci-smoke.sh` checks `mb=0`, `x` and `4097` → 400,
+  `mb=1` → 200. Deferred (low, gate 2026-12-16): the hook's cap is 4,096 MiB, far above
+  the 128 MiB limit, and without NetworkPolicies any pod in the cluster can call it; a
+  lower cap needs a new image (with the NetworkPolicies already deferred).
+- The disk-full holder runs sandboxed (`ProtectSystem=strict`, writes only to the drill
+  mount, no network). bad-release patches with the field manager `rl-drill`, so Flux's
+  self-managing Kustomization does not take over and clear `suspend` mid-drill.
+- `gitops` (required `flux`): each drill has its three steps, a README and an
+  `expected.json` whose alerts exist in `deploy/alerts`; `broken.patch` still applies. In
+  kind, `oom-kill` and `bad-release` run together and their three alerts must fire
+  within the maximum of `expected.json` (the times go to the job summary); `disk-full`
+  runs as root on the runner (loop mount, transient unit); `inject` twice is refused,
+  `cleanup` twice is fine, and `verify` reports `health ok` after every cleanup.
 
 ### Phase 6 — Tools
 

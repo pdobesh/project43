@@ -38,7 +38,7 @@ python -m venv ..\.venv
 |---|---|---|
 | `PORT` | `8080` | Listen port |
 | `APP_VERSION` | `dev` | Shown by `/health` and `app_info`; set to the git SHA at build time |
-| `DRILL_HOOKS` | `off` | Exactly `on` enables `/debug/alloc` and the health flag file |
+| `DRILL_HOOKS` | `off` | Exactly `on` enables `/debug/alloc` and the health flag file; `deploy/app` sets `on` for the `oom-kill` drill (`ci-smoke.sh` checks the hooks are bounded) |
 | `HEALTH_FAIL_FILE` | `/tmp/health-fail` | If it exists (and hooks are on), `/health` returns 503 |
 
 The container runs as UID 10001 and needs only `/tmp` writable (an `emptyDir` in Kubernetes).
@@ -287,7 +287,12 @@ aws ssm get-command-invocation --profile $P --command-id "$cmd" --instance-id "$
   --query StandardOutputContent --output text
 ```
 
-`tools/drill.py` (Phase 6) wraps this.
+The drills (`disk-full`, `oom-kill`, `bad-release`) and what each step prints are in
+[drills/README.md](drills/README.md); each drill's README holds its hypothesis. The
+`flux` check runs all three in kind on every pull request: `oom-kill` and
+`bad-release` must fire their alerts within the maximum in `expected.json`, and
+`verify` must report a healthy cluster after every `cleanup`. `tools/drill.py`
+(Phase 6) wraps the commands above.
 
 ## Deploying a new image (owner)
 
