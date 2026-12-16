@@ -5,7 +5,7 @@
 . "${RL_HERE:?run through node/drill.sh}/lib.sh"
 
 pod=none
-before=?
+before="?"
 if [[ -r "$RL_STATE/oom-kill" ]]; then
   read -r pod before <"$RL_STATE/oom-kill"
 fi
