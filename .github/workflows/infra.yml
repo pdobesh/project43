@@ -101,7 +101,9 @@ jobs:
         run: terraform init -lockfile=readonly -backend-config="bucket=$BUCKET" -backend-config="region=$REGION"
       - name: plan
         run: |
-          terraform plan -lock-timeout=5m -no-color -out=tfplan >/dev/null
+          terraform plan -lock-timeout=5m -no-color -out=tfplan >/dev/null 2>"$RUNNER_TEMP/tf-err.txt" || {
+            # Errors are public too: mask instance IDs before they reach the log.
+            sed -E 's/i-[0-9a-f]{8,17}/i-<redacted>/g' "$RUNNER_TEMP/tf-err.txt" >&2; exit 1; }
           {
             echo "## terraform plan"
             terraform show -json tfplan | jq -r '
@@ -145,7 +147,9 @@ jobs:
         run: terraform init -lockfile=readonly -backend-config="bucket=$BUCKET" -backend-config="region=$REGION"
       - name: plan
         run: |
-          terraform plan -lock-timeout=5m -no-color -out=tfplan >/dev/null
+          terraform plan -lock-timeout=5m -no-color -out=tfplan >/dev/null 2>"$RUNNER_TEMP/tf-err.txt" || {
+            # Errors are public too: mask instance IDs before they reach the log.
+            sed -E 's/i-[0-9a-f]{8,17}/i-<redacted>/g' "$RUNNER_TEMP/tf-err.txt" >&2; exit 1; }
           {
             echo "## terraform plan"
             terraform show -json tfplan | jq -r '

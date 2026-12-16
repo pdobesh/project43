@@ -190,7 +190,18 @@ and OCIRepository in `monitoring` only); kube-state-metrics has no `secrets` and
 Services, host access, Grafana's Secret and RBAC, scrape targets and the textfile
 collector. Left for later (security review, low): NetworkPolicies in `monitoring` and
 `app` (project42 PR 14 came after the copy), cosign verification of the Flux and chart
-images, an allowlist instead of the deny-list for the HelmRelease values keys. The kind
+images, an allowlist instead of the deny-list for the HelmRelease values keys.
+
+Public-repository audit (2026-12-15, PASS, nothing leaked in the tree, the history or 44
+run logs); its five low findings are fixed in PR 5: `terraform plan` errors are masked
+like the apply's; the apply role may not modify instance attributes at all (the node
+is only ever replaced); an admission policy allows only `ClusterIP` Services in the
+labelled namespaces; the `secrets-scan` workflow runs gitleaks with this repository's
+rules over the whole history (rules from `main` on pull requests; to be added as the
+required check `gitleaks` by the owner); the ClusterIP-only policy also forbids
+`externalIPs`; `tools/acceptance_node.sh`
+runs with `pipefail`, an array for the kubectl command and digest-checked arguments.
+The IAM change needs the owner's bootstrap apply. The kind
 run showed that every pod in `monitoring` meets Pod Security `restricted`, so that
 namespace enforces `restricted` (not `baseline` as planned).
 
