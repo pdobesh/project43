@@ -4,14 +4,14 @@
 kernel (`OOMKilled`, exit code 137). The kubelet restarts it.
 
 **Alert:** [`AppPodRestarting`](../../runbooks/app-pod-restarting.md) (an app container
-restarted in the last 5 minutes, for 1 minute).
+restarted in the last 3 minutes, for 1 minute).
 
 ## Hypothesis (written before the first run)
 
 | Interval | Expected | Max | Why |
 |---|---|---|---|
 | `injected` (the kill) → alert firing | 105 s | 180 s | kube-state-metrics scrape 30 s + rule evaluation 30 s + `for: 1m` |
-| kill → alert resolved | 330 s | 420 s | the restart leaves the `increase(...[5m])` window; cleanup does not change it |
+| kill → alert resolved (`resolve_from: injected`) | 210 s | 300 s | the restart leaves the `increase(...[3m])` window; cleanup does not change it |
 
 The other app replica keeps serving, so `AppHighErrorRate` is not expected (a few
 requests to the killed container fail, far below 5 % over a minute). `TargetDown` is not

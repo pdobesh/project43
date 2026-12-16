@@ -5,12 +5,12 @@
 ## Meaning
 
 The `app` container of a pod in namespace `app` restarted at least once in the last
-5 minutes. The alert fires after 1 minute and resolves about 5 minutes after the last
-restart, when the restart leaves the 5-minute window.
+3 minutes. The alert fires after 1 minute and resolves about 3.5 minutes after the last
+restart, when the restart leaves the 3-minute window.
 
 ```promql
 sum by (namespace, pod) (
-  increase(kube_pod_container_status_restarts_total{namespace="app", container="app"}[5m])
+  increase(kube_pod_container_status_restarts_total{namespace="app", container="app"}[3m])
 ) > 0
 ```
 
@@ -71,7 +71,7 @@ Both pods are `Ready` and their restart counts no longer grow:
 k -n app get pods -l app.kubernetes.io/name=app
 ```
 
-The alert resolves about 5 minutes after the last restart.
+The alert resolves about 3.5 minutes after the last restart.
 
 ## Known causes
 

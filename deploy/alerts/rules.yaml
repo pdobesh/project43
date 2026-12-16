@@ -33,11 +33,14 @@ spec:
             runbook_url: https://github.com/pdobesh/project43/blob/main/runbooks/app-high-error-rate.md
 
         # Saturation (memory) and errors: an app container restarted in the last
-        # 5 minutes, for example after an OOM kill.
+        # 3 minutes, for example after an OOM kill. 3, not 5: the alert resolves
+        # about 3.5 minutes after the restart, which keeps drill runs short, and
+        # still fires for about 1.5 minutes. Repeated restarts are also caught
+        # by the chart's KubePodCrashLooping.
         - alert: AppPodRestarting
           expr: |
             sum by (namespace, pod) (
-              increase(kube_pod_container_status_restarts_total{namespace="app", container="app"}[5m])
+              increase(kube_pod_container_status_restarts_total{namespace="app", container="app"}[3m])
             ) > 0
           for: 1m
           labels:
@@ -46,7 +49,7 @@ spec:
             summary: App pod {{ $labels.pod }} restarted
             description: >-
               The app container in pod {{ $labels.namespace }}/{{ $labels.pod }}
-              restarted in the last 5 minutes.
+              restarted in the last 3 minutes.
             runbook_url: https://github.com/pdobesh/project43/blob/main/runbooks/app-pod-restarting.md
 
         # Saturation: the drill filesystem has less than 10 % free.
