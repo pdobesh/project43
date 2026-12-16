@@ -252,8 +252,9 @@ Secrets are also checked twice by gitleaks with this repository's rules
 (`.gitleaks.toml`: the defaults plus AWS account IDs, ARNs with an account and personal
 e-mail addresses): the `pre-commit` hook on every local commit, and the `secrets-scan`
 workflow over the whole history on every pull request and push to `main` (also for
-commits made without the hook). On pull requests it uses the rules from `main`, so a
-pull request cannot loosen them. Its job `gitleaks` is to become a required check in the
+commits made without the hook). On pull requests it uses the rules from `main`, fails
+on a `.gitleaksignore` and ignores `gitleaks:allow` comments; a change to the workflow
+itself still needs the owner's review. Its job `gitleaks` is to become a required check in the
 ruleset (owner's step, after its first run on `main`).
 
 The bootstrap state stays local and gitignored. Keep `terraform.tfstate` somewhere safe,
