@@ -103,7 +103,7 @@ jobs:
             fi
           done < <(yq -r 'select(.kind == "PrometheusRule") | .spec.groups[].rules[] | select(has("alert"))
                     | [.alert, .for, .labels.severity, .annotations.summary, .annotations.description,
-                       .annotations.runbook_url] | @tsv' <<<"$render")
+                       .annotations.runbook_url] | @tsv' <<<"$render" | grep -vxE -- '---|')
           (( n >= 4 )) || err "expected at least 4 alerts, found $n"
           echo "$n alerts checked"
           exit $bad
