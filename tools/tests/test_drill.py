@@ -269,3 +269,17 @@ def test_aws_profile_is_never_taken_from_the_subcommand(monkeypatch, argv):
 def test_missing_cli_is_a_clear_error():
     with pytest.raises(drill.DrillError, match="not found on PATH"):
         drill.run(["no-such-cli-rl-test", "x"])
+
+
+def test_resolve_can_count_from_the_inject(tmp_path):
+    """oom-kill: cleanup cannot speed recovery up, so its maximum counts from the inject."""
+    copy_expected(tmp_path)
+    f = tmp_path / "drills" / "disk-full" / "expected.json"
+    e = json.loads(f.read_text(encoding="utf-8"))
+    f.write_text(json.dumps(e | {"resolve_from": "injected"}), encoding="utf-8")
+    result = drill.run_drill(FakeAws(), "disk-full", root=tmp_path, now=lambda: T0)
+    # injected at +5 s, resolved at +170 s: 165 s from the inject is over the 90 s maximum,
+    # although mitigated (+150 s) to resolved is only 20 s.
+    assert result["alerts"][A]["seconds"]["mitigated_to_resolved"] == 20.0
+    assert result["within_max"]["resolve"] is False
+    assert result["expected"]["resolve_from"] == "injected"

@@ -230,7 +230,7 @@ Ready (their kinds are CRDs from the chart), as `monitoring-reconciler`:
 | Alert | Fires when (for 1 minute) | Severity | Runbook |
 |---|---|---|---|
 | `AppHighErrorRate` | over 5 % of `loadgen`'s requests in the last minute without a 2xx answer | critical | [app-high-error-rate](runbooks/app-high-error-rate.md) |
-| `AppPodRestarting` | an `app` container restarted in the last 5 minutes | warning | [app-pod-restarting](runbooks/app-pod-restarting.md) |
+| `AppPodRestarting` | an `app` container restarted in the last 3 minutes | warning | [app-pod-restarting](runbooks/app-pod-restarting.md) |
 | `DrillFilesystemAlmostFull` | `/var/lib/rl-drill` has under 10 % free | warning | [drill-filesystem-almost-full](runbooks/drill-filesystem-almost-full.md) |
 | `TargetDown` | a scrape target of a job is down | warning | [target-down](runbooks/target-down.md) |
 
@@ -312,7 +312,17 @@ alert fires, cleans up, verifies, waits until the alerts resolve, and takes evid
 after. Alert times come from Prometheus: pending is the alert's `activeAt`, firing is
 `activeAt` + the rule's 1 minute, resolved is the end of the firing interval in the
 `ALERTS` history. It refuses to start while an expected alert is still active (for
-`oom-kill`, about 5.5 minutes after the previous kill).
+`oom-kill`, about 3.5 minutes after the previous kill).
+
+Phase 7 in one go (about 40 minutes of drills; each run waits until its alerts resolve,
+so the next one starts clean, and the loop stops at the first failed run):
+
+```bash
+for d in disk-full disk-full disk-full oom-kill oom-kill oom-kill bad-release; do
+  python3 tools/drill.py run "$d" || break
+done
+python3 tools/results_table.py
+```
 
 | Path | In git | What |
 |---|---|---|

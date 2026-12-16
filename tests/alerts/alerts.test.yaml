@@ -78,8 +78,12 @@ tests:
               summary: App pod app-1 restarted
               description: >-
                 The app container in pod app/app-1
-                restarted in the last 5 minutes.
+                restarted in the last 3 minutes.
               runbook_url: https://github.com/pdobesh/project43/blob/main/runbooks/app-pod-restarting.md
+      # Resolved once the restart (seen at 5m30s) has left the 3-minute window.
+      - eval_time: 9m
+        alertname: AppPodRestarting
+        exp_alerts: []
 
   - name: DrillFilesystemAlmostFull fires 1m after free space drops below 10 %
     interval: 30s

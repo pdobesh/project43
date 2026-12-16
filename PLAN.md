@@ -220,7 +220,7 @@ short. Our rules all have `for: 1m`, so 5 minutes shows them; chart rules with a
 | Alert | Expression (sketch) | Golden signal |
 |---|---|---|
 | `AppHighErrorRate` | `sum(rate(loadgen_requests_total{code!~"2.."}[1m])) / sum(rate(loadgen_requests_total[1m])) > 0.05` | errors |
-| `AppPodRestarting` | `increase(kube_pod_container_status_restarts_total{namespace="app"}[5m]) > 0` | saturation (memory), errors |
+| `AppPodRestarting` | `increase(kube_pod_container_status_restarts_total{namespace="app"}[3m]) > 0` (5m until PR 13) | saturation (memory), errors |
 | `DrillFilesystemAlmostFull` | `node_filesystem_avail_bytes{mountpoint="/var/lib/rl-drill"} / node_filesystem_size_bytes{...} < 0.10` | saturation |
 | `TargetDown` | `up == 0` per job and namespace | availability |
 
@@ -375,7 +375,8 @@ As implemented (PR 9):
   over (mount, image, unit, injector, changed Service, suspended `app`).
 - `expected.json`: alerts, `detect_from`, expected and maximum seconds to firing and to
   resolved, the hypothesis in words. `oom-kill` resolves only when the restart leaves
-  the 5-minute window (about 5.5 min), whatever cleanup does.
+  the 3-minute window (about 3.5 min), whatever cleanup does (was 5 minutes; shortened in
+  PR 13 to keep Phase 7 short).
 - `disk-full` leaves 4 % free (the alert is under 10 %), with `-m 0` so no blocks are
   reserved; `oom-kill`'s injector has a 64 MiB limit, no token and a 300 s deadline.
 - `DRILL_HOOKS=on` in `deploy/app`; `ci-smoke.sh` checks `mb=0`, `x` and `4097` → 400,
@@ -445,7 +446,8 @@ As implemented (PR 10):
 
 ### Phase 7 — Owner runs
 
-- `disk-full` ×3, `oom-kill` ×3, `bad-release` ×1.
+- `disk-full` ×3, `oom-kill` ×3, `bad-release` ×1, in one session and one loop (README,
+  "Running a drill"): about 5 min to start, a 5-minute idle check, about 40 min of drills.
 - Follow each runbook by hand, fix what is unclear.
 - Write `postmortems/0001-<drill>.md` from `postmortems/TEMPLATE.md`.
 

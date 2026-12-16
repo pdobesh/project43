@@ -355,6 +355,9 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
 
     per_alert = {}
     ok_detect = ok_resolve = True
+    # resolve_seconds counts from the fix (default) or, where cleanup cannot speed the
+    # recovery up (oom-kill: the restart must leave the rule's window), from the inject.
+    resolve_start = t_inject if expected.get("resolve_from") == "injected" else t_mitigated
     for a, t in times.items():
         s = {
             "inject_to_firing": seconds(t_inject, t.firing),
@@ -365,7 +368,8 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
                         "seconds": s}
         if s["inject_to_firing"] is None or s["inject_to_firing"] > expected["detection_seconds"]["max"]:
             ok_detect = False
-        if s["mitigated_to_resolved"] is None or s["mitigated_to_resolved"] > expected["resolve_seconds"]["max"]:
+        to_resolved = seconds(resolve_start, t.resolved)
+        if to_resolved is None or to_resolved > expected["resolve_seconds"]["max"]:
             ok_resolve = False
     injected = first(inj, "injected") or {}
     health = first(ver, "health") or {}
@@ -378,7 +382,8 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
         "t_mitigated": iso(t_mitigated),
         "mitigated_by": mitigated.get("event"),
         "alerts": per_alert,
-        "expected": {k: expected[k] for k in ("detect_from", "detection_seconds", "resolve_seconds")},
+        "expected": {k: expected[k] for k in ("detect_from", "detection_seconds", "resolve_seconds")}
+        | {"resolve_from": expected.get("resolve_from", "mitigated")},
         "within_max": {"detection": ok_detect, "resolve": ok_resolve},
         "health_after_cleanup": health.get("ok") == "true",
         "leftovers_after_cleanup": health.get("leftovers"),
