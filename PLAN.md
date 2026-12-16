@@ -8,7 +8,7 @@ node Ready and app running 1 min 41 s after launch; stop leaves no instance; the
 project42 node is gone). Phase 2 done (PR 4; its 30-minute idle check is still open, for
 the next node session). Audit fixes in PR 5. Phase 3 done (PR 6). Phase 4 merged (PR 7, operator deny rules for Claude in PR 8);
 bootstrap applied by the owner 2026-12-16 (role and documents verified read-only); its
-checkpoint needs the next node session. Phase 5 in progress.
+checkpoint needs the next node session. Phase 5 done (PR 9). Phase 6 in progress.
 Working folder: `C:\pokusy\project43`.
 
 ---
@@ -395,6 +395,36 @@ and the revert.
 
 `tools/results_table.py` rewrites the table between markers in `README.md`: per drill and
 interval (inject→firing, firing→mitigated, mitigated→resolved) median, min–max, n.
+
+As implemented (PR 10):
+
+- `tools/drill.py run <drill>` follows the seven steps; `evidence <profile>` prints one
+  profile redacted; `check-denied` is the Phase 4 checkpoint (`AWS-RunShellScript` must
+  be denied for the operator role). It uses **the AWS CLI, not boto3**, like
+  `tools/session.py`: standard library only, no new dependency to pin.
+- **No `--manual`**: bad-release is scripted since Phase 5.
+- Alert times from Prometheus: pending = the alert's `activeAt` (seen in the 10 s polls),
+  firing = `activeAt` + 1 minute (every rule has `for: 1m`, checked by a test), resolved
+  = end of the firing interval in the `ALERTS` history, now queried in 10 s steps
+  (`node/evidence.sh`). `run` refuses to start while an expected alert is active, and
+  runs cleanup if inject fails.
+- Results: `results/raw/<run>/` (gitignored) → `tools/redact.py` →
+  `results/evidence/<run>/` → `results/<run>.json` built from the redacted files only.
+  Errors from the AWS CLI are redacted before they are printed (an `AccessDenied` names
+  the account).
+- `tools/redact.py`: ARNs (also URL-encoded), access key IDs, 12-digit numbers, GitHub
+  and k3s tokens, private keys, values of *secret*/*token*/*password*/*authorization*
+  keys (camelCase too) and after Bearer/Basic, e-mail addresses, instance IDs, public
+  IPv4 (also dashed) and IPv6, and the values in `RL_REDACT_LITERALS` (the account ID
+  and bucket name, set only in the owner's shell). JSON lines are decoded and masked
+  string by string, so a value after a `\n` escape is caught. A test case per pattern
+  and for what must be kept. `--check` lists file, line and kind, never the text.
+- **One workflow `drills.yml`** (job `results`) instead of `drills.yml` and `docs.yml`:
+  `redact.py --check results`, no `results/raw/` in git, every result has its evidence,
+  `results_table.py --check`. Shellcheck and the `expected.json` schema already run in
+  `gitops`, the `runbook_url` check in `monitoring`, the tools' pytest in `app`. No ruff
+  (it would be a new pinned dependency).
+- Pre-commit: a local hook runs `redact.py --check` on staged files under `results/`.
 
 ### Phase 7 — Owner runs
 

@@ -13,3 +13,13 @@ repos:
       # ("accepts at most 1 arg(s)"), as found in aws_devops.
       - id: gitleaks-system
         pass_filenames: false
+
+  # Drill evidence is public: refuse a commit with anything in results/ that
+  # tools/redact.py would still mask (prints file, line and kind, not the text).
+  - repo: local
+    hooks:
+      - id: results-redacted
+        name: results/ holds only redacted output
+        entry: python3 tools/redact.py --check
+        language: system
+        files: ^results/
