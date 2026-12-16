@@ -26,6 +26,9 @@ This repository is **public**. Every commit on every branch is published and sta
   uses the admin profile, never reads `~/.aws/credentials`, and never runs `terraform apply`,
   `destroy`, `import` or `state` write commands; `.claude/settings.json` and the user settings
   deny them.
+- Claude never uses the operator role `project43-rl-operator` (its profile, `sts assume-role`,
+  or `tools/drill.py`, which runs drills through it): drills and evidence are the owner's
+  runs. `.claude/settings.json` denies those commands.
 - Local `terraform plan` with `claude-ro` runs with `-lock=false` (it cannot write the lock).
 - Writes reach AWS through the pipeline (OIDC, environment `infra`, approved by the owner) or
   are run by the owner in their own WSL bash shell with `export AWS_PROFILE=tf-admin`.
