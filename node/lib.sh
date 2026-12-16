@@ -49,3 +49,67 @@ kube() { "${K[@]}" "$@"; }
 
 # Prometheus HTTP API through the API server's service proxy (nothing is exposed).
 prom() { kube get --raw "/api/v1/namespaces/monitoring/services/http:kps-prometheus:9090/proxy/api/v1/$1"; }
+
+# prom_query <PromQL>: one line per series, "label=value,... value".
+prom_query() {
+  local q
+  q=$(jq -rn --arg q "$1" '$q | @uri')
+  prom "query?query=$q" | jq -r '.data.result[]
+    | "\(.metric | to_entries | map("\(.key)=\(.value)") | join(",")) \(.value[1])"'
+}
+
+# State a drill keeps between its steps (root only, gone after a reboot).
+RL_STATE=/run/rl-drill
+[[ -w /run ]] || RL_STATE="${TMPDIR:-/tmp}/rl-drill"
+export RL_STATE
+
+# What the drills create, so that every step and health() agree on the names.
+DISK_IMG=/var/lib/rl-drill.img
+DISK_MNT=/var/lib/rl-drill
+DISK_UNIT=rl-drill-holder
+OOM_POD=rl-oom-injector
+
+# The app Service's target port in git (deploy/app/service.yaml).
+SERVICE_TARGET_PORT=http
+
+service_target_port() {
+  kube -n app get service app -o jsonpath='{.spec.ports[?(@.name=="http")].targetPort}'
+}
+
+# "true" while the bad-release drill holds Flux's Kustomization "app" suspended.
+app_suspended() {
+  local s
+  s=$(kube -n flux-system get kustomizations.kustomize.toolkit.fluxcd.io app -o jsonpath='{.spec.suspend}')
+  echo "${s:-false}"
+}
+
+# health: one record saying whether the node and the cluster are back to normal and no
+# drill left anything behind. ok=true is what verify must show after cleanup.
+health() {
+  local nodes app loadgen ks name suspended ready port flux_bad=() left=() ok=true
+  nodes=$(kube get nodes -o jsonpath='{range .items[*]}{.status.conditions[?(@.type=="Ready")].status}{" "}{end}' 2>/dev/null || true)
+  app=$(kube -n app get deploy app -o jsonpath='{.status.readyReplicas}/{.spec.replicas}' 2>/dev/null || true)
+  loadgen=$(kube -n app get deploy loadgen -o jsonpath='{.status.readyReplicas}/{.spec.replicas}' 2>/dev/null || true)
+  ks=$(kube -n flux-system get kustomizations.kustomize.toolkit.fluxcd.io \
+    -o jsonpath='{range .items[*]}{.metadata.name};{.spec.suspend};{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}' 2>/dev/null || true)
+  # ";" separates the fields: an unset .spec.suspend is an empty field, not a gap.
+  while IFS=';' read -r name suspended ready; do
+    [[ -z "$name" || "$suspended" == true ]] && continue
+    [[ "$ready" == True ]] || flux_bad+=("$name")
+  done <<<"$ks"
+
+  mountpoint -q "$DISK_MNT" && left+=(disk-mount)
+  [[ -e "$DISK_IMG" ]] && left+=(disk-image)
+  systemctl is-active --quiet "$DISK_UNIT" 2>/dev/null && left+=(disk-holder)
+  kube -n app get pod "$OOM_POD" -o name >/dev/null 2>&1 && left+=(oom-injector)
+  port=$(service_target_port 2>/dev/null || true)
+  [[ "$port" == "$SERVICE_TARGET_PORT" ]] || left+=("service-target-port=$port")
+  [[ "$(app_suspended 2>/dev/null || true)" == true ]] && left+=(flux-app-suspended)
+
+  [[ -n "$nodes" && ! "$nodes" =~ (^|\ )(False|Unknown) ]] || ok=false
+  [[ -n "${app%/*}" && "${app%/*}" == "${app#*/}" ]] || ok=false
+  [[ -n "${loadgen%/*}" && "${loadgen%/*}" == "${loadgen#*/}" ]] || ok=false
+  ((${#flux_bad[@]} == 0 && ${#left[@]} == 0)) || ok=false
+  emit health ok "$ok" nodes_ready "${nodes% }" app_ready "$app" loadgen_ready "$loadgen" \
+    flux_not_ready "${flux_bad[*]:-none}" leftovers "${left[*]:-none}"
+}

@@ -38,8 +38,10 @@ spec:
             - name: http
               containerPort: 8080
           env:
+            # /debug/alloc for the oom-kill drill: capped at 4,096 MiB, reachable only
+            # inside the cluster (ClusterIP Service, no Ingress). drills/oom-kill.
             - name: DRILL_HOOKS
-              value: "off"
+              value: "on"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

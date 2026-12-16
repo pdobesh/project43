@@ -17,9 +17,23 @@ drills/<drill>/README.md    hypothesis, steps, what to look at
 | `oom-kill` | a one-off pod drives one app container over its memory limit | `AppPodRestarting` |
 | `bad-release` | a merged change points the app Service at a port nothing listens on | `AppHighErrorRate`, `TargetDown` |
 
-The steps are written in Phase 5 (PLAN.md). Until then `drill.sh` answers every step
-with exit code 3, "step not implemented".
+`bad-release` is made on the node as drift (Flux's `app` suspended): the same change as
+a pull request is stopped by the required `flux` check. See its README.
 
 Scripts print JSON lines (`emit` in [`node/lib.sh`](../node/lib.sh)) with UTC
 timestamps from the node's clock, and nothing secret: their output is published as
-drill evidence after `tools/redact.py`.
+drill evidence after `tools/redact.py`. The events `tools/drill.py` reads:
+
+| Event | Printed by | Meaning |
+|---|---|---|
+| `inject_start` | `inject` | about to cause the fault |
+| `injected` | `inject` | the alert's condition holds from now: **t_inject** (`oom-kill` also gives `killed_at`, the kubelet's time of the kill) |
+| `state` | `verify` | whether the fault is present |
+| `mitigated` | `cleanup` | the fault is gone: **t_mitigated** |
+| `cleaned` | `cleanup` | everything the drill made is removed |
+| `health` | `verify` | `ok: true` when the node and cluster are normal and nothing is left over |
+| `section` | any | output of one read-only command, cut to a budget |
+| `error` | any | the step failed; exit code 1 (2: bad arguments, 4: another step running) |
+
+`expected.json` holds the hypothesis in numbers: the alerts, the reference event
+(`detect_from`) and the expected and maximum seconds to firing and to resolved.

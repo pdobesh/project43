@@ -34,8 +34,13 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/work?ms=10
 curl -fs "http://127.0.0.1:$PORT/metrics" | grep -q '^http_requests_total{' \
   && ok "/metrics has http_requests_total" || fail "/metrics"
 
-code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/debug/alloc?mb=1")
-[[ "$code" == "404" ]] && ok "drill hooks off (/debug/alloc 404)" || fail "/debug/alloc: $code"
+# Drill hooks are on (deploy/app) and bounded: no size, too big, and over the total cap
+# are refused; a small allocation works.
+alloc() { curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/debug/alloc?mb=$1"; }
+for c in "0 400" "4097 400" "x 400" "1 200"; do
+  code=$(alloc "${c% *}")
+  [[ "$code" == "${c#* }" ]] && ok "/debug/alloc?mb=${c% *} -> $code" || fail "/debug/alloc?mb=${c% *}: $code, expected ${c#* }"
+done
 
 echo "== container hardening"
 # The image is distroless (no shell, no coreutils): probe with the app's own Python.

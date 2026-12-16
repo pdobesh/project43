@@ -68,6 +68,10 @@ Commands run on the node; see [Getting to the cluster](README.md#getting-to-the-
 - A bad change in git: revert it with a pull request (`git revert <sha>`, PR, rebase
   merge). Flux applies `main` within about 1–2 minutes of the merge. Do not fix the
   cluster by hand: Flux would put the bad state back.
+- A change in the cluster that is not in git (drift), with Flux suspended for it: check
+  `k -n flux-system get kustomization app` (`SUSPENDED`), then resume Flux
+  (`k -n flux-system patch kustomization app --type=merge -p '{"spec":{"suspend":null}}'`,
+  or the drill's cleanup step): Flux puts git's state back.
 - Pods not ready or crashing: see [app-pod-restarting.md](app-pod-restarting.md).
 
 ## Verify
@@ -78,7 +82,8 @@ targets are up again ([target-down.md](target-down.md)).
 
 ## Known causes
 
-- **Drill `bad-release`**: a merged change points the Service's `targetPort` at a port
-  nothing listens on. CI passes (valid YAML, same digest), Flux applies it, every request
-  ends with `code="error"`, and `TargetDown` for job `app` fires too. Fixed by reverting
-  the change.
+- **Drill `bad-release`**: the Service's `targetPort` points at a port nothing listens
+  on, changed in the cluster while Flux's `app` is suspended (the same change as a pull
+  request is stopped by the required `flux` check). Every request ends with
+  `code="error"`, and `TargetDown` for job `app` fires too. Fixed by resuming Flux, which
+  restores git's state.
