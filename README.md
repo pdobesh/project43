@@ -253,6 +253,42 @@ Ready (their kinds are CRDs from the chart), as `monitoring-reconciler`:
   targets are up, `loadgen`'s successful requests reach Prometheus, and none of these
   alerts fires on a healthy cluster.
 
+## Drills over SSM (`node/`, `drills/`)
+
+Two SSM Command documents, created by the bootstrap, run fixed scripts on the node as
+root. Nothing takes free-form input:
+
+| Document | Parameters | Runs |
+|---|---|---|
+| `project43-rl-drill` | `Drill` ∈ disk-full, oom-kill, bad-release; `Step` ∈ inject, verify, cleanup | `/opt/rl/node/drill.sh` → `drills/<drill>/<step>.sh` |
+| `project43-rl-evidence` | `Profile` ∈ cluster, pod, node, alerts, changes; `Pod` a DNS-1123 name, not starting with `-` (default `none`) | `/opt/rl/node/evidence.sh` |
+
+- The scripts come from the commit the session started at: user_data installs `node/`
+  and `drills/` into `/opt/rl` (root only). A changed script needs a new session.
+- Output is JSON lines with UTC timestamps, about 4,000 characters per run at most
+  (SSM returns it inline). No profile reads Secrets, the environment or the k3s
+  configuration.
+- The owner runs them with the role `project43-rl-operator` (bootstrap output
+  `operator_aws_config`): only these two documents, only on the project's node. The CI
+  roles have no SSM rights.
+
+Example, from the owner's WSL:
+
+```bash
+P=project43-rl-operator
+id=$(aws ec2 describe-instances --profile $P \
+  --filters Name=tag:Project,Values=project43 Name=instance-state-name,Values=running \
+  --query 'Reservations[].Instances[].InstanceId' --output text)
+cmd=$(aws ssm send-command --profile $P --instance-ids "$id" \
+  --document-name project43-rl-evidence --parameters Profile=cluster,Pod=none \
+  --query Command.CommandId --output text)
+sleep 5
+aws ssm get-command-invocation --profile $P --command-id "$cmd" --instance-id "$id" \
+  --query StandardOutputContent --output text
+```
+
+`tools/drill.py` (Phase 6) wraps this.
+
 ## Deploying a new image (owner)
 
 Every push to `main` that changes `app/` publishes an image and prints its digest in the

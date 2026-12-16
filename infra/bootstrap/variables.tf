@@ -75,3 +75,13 @@ variable "budget_email" {
   description = "Where budget alerts go. Keep it in a local, gitignored tfvars file."
   type        = string
 }
+
+variable "operator_principal_arn" {
+  # Contains the account ID: keep it in the local, gitignored terraform.tfvars.
+  description = "The owner's own IAM user, the only principal that may assume <project>-rl-operator."
+  type        = string
+  validation {
+    condition     = can(regex("^arn:aws:iam::[0-9]{12}:user/[A-Za-z0-9+=,.@_-]+$", var.operator_principal_arn))
+    error_message = "operator_principal_arn must be an IAM user ARN (not :root, not a role)."
+  }
+}

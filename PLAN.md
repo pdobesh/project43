@@ -6,7 +6,7 @@ measured and repeatable. Evidence of every run is kept for Brief 5.
 Status (2026-12-16): Phase 1 done (PR 3; bootstrap applied by the owner; first session:
 node Ready and app running 1 min 41 s after launch; stop leaves no instance; the
 project42 node is gone). Phase 2 done (PR 4; its 30-minute idle check is still open, for
-the next node session). Audit fixes in PR 5. Phase 3 in progress.
+the next node session). Audit fixes in PR 5. Phase 3 done (PR 6). Phase 4 in progress.
 Working folder: `C:\pokusy\project43`.
 
 ---
@@ -276,6 +276,40 @@ idle check.
 
 Checkpoint: each profile runs from the owner's laptop; `AWS-RunShellScript` is denied for
 `rl-operator`.
+
+As implemented (PR 7):
+
+- The documents are `project43-rl-drill` (parameters `Drill`, `Step`) and
+  `project43-rl-evidence` (`Profile`, `Pod`), and the role is `project43-rl-operator`: the
+  project prefix keeps Brief 4's copy from colliding in the same account.
+- They are created by **the bootstrap** (`infra/bootstrap/operator.tf`, applied by the
+  owner), not by CI in `infra/ssm.tf`: their content is static, so the CI apply role needs
+  no SSM rights at all.
+- **No `rl-sync`.** Every session start creates a fresh node at the commit of that run
+  (`user_data_replace_on_change`), and user_data installs `node/` and `drills/` from that
+  same commit into `/opt/rl` (root:root, others read-only). A newer script means a new
+  session (about 2 minutes), so no SHA has to reach a running node and the apply role
+  never sends commands.
+- `rl-operator` is trusted only by `operator_principal_arn` (an IAM user ARN, validated;
+  in the gitignored tfvars). It may `ssm:SendCommand` only the two documents, only to
+  instances tagged `Project=project43` (`ssm:resourceTag/Project`), and read results;
+  any other document, sessions and document changes are denied explicitly.
+  No MFA condition (owner's decision, see Decisions). The result reads
+  (`ssm:GetCommandInvocation`, `ssm:ListCommands`) have no resource-level permissions,
+  so the role can read the output of any command in the account; there are no others.
+- `Pod` is a DNS-1123 label (`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`), in the document
+  and the script: a value starting with `-` would reach kubectl as an option.
+- `node/lib.sh`: JSON lines (`emit`), sections cut to a byte budget each (`section`), so
+  every profile stays near 4,000 characters; `node/drill.sh` takes a lock (one step at a
+  time) and answers exit 3 until Phase 5 adds the steps. user_data installs `jq` and
+  `lsof`.
+- `gitops` (required check `flux`) runs shellcheck, refuses `env`, `printenv`,
+  `journalctl`, `describe`, `get secret`, `-o yaml` and the k3s config path in the
+  scripts, and runs every profile against the kind cluster through a `k3s kubectl` shim:
+  exit 0, JSON lines, an end record, at most 4,500 characters; bad arguments exit 2.
+- Owner: bootstrap apply with `operator_principal_arn`, then the `[profile
+  project43-rl-operator]` block from the output in `~/.aws/config`. Claude never uses
+  that profile.
 
 ### Phase 5 — Drills
 

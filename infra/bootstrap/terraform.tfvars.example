@@ -5,5 +5,8 @@ github_repo  = "project43"
 github_owner_id = 123456789  # gh api users/<owner> --jq .id
 github_repo_id  = 987654321  # gh api repos/<owner>/<repo> --jq .id
 budget_email = "you@example.com"
+# Your own IAM user (aws sts get-caller-identity with your profile): the only principal
+# that may assume <project>-rl-operator.
+operator_principal_arn = "arn:aws:iam::<account-id>:user/<your-user>"
 # region     = "eu-north-1"
 # budget_usd = 5
