@@ -1,0 +1,4 @@
+{"ts":"2026-12-16T20:13:13.231Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-16T20:13:13.331Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-16T20:06:59.76823254Z\",\"on\":\"\"}"}
+{"ts":"2026-12-16T20:13:13.422Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"intervals\":[[\"2026-12-16T20:08:03Z\",\"2026-12-16T20:13:13Z\"]]}"}
+{"ts":"2026-12-16T20:13:13.425Z","event":"end","profile":"alerts"}

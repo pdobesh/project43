@@ -304,6 +304,7 @@ cd /mnt/c/pokusy/project43
 python3 tools/drill.py check-denied            # AWS-RunShellScript must be denied
 python3 tools/drill.py evidence cluster        # any profile, printed redacted
 python3 tools/drill.py run disk-full           # inject, wait for the alert, cleanup, record
+python3 tools/drill.py rebuild                 # redact results/raw again, recompute results (no AWS)
 python3 tools/results_table.py                 # refresh the table below
 ```
 
@@ -347,7 +348,10 @@ Seconds: median (min–max). Generated from `results/*.json`; do not edit by han
 
 | Drill | Alert | Runs | Inject → firing | Firing → mitigated | Mitigated → resolved | Within max | Healthy after |
 |---|---|---|---|---|---|---|---|
-| – | – | 0 | – | – | – | – | – |
+| bad-release | `AppHighErrorRate` | 1 | 108 (108–108) | 91 (91–91) | 54 (54–54) | 1/1 | 1/1 |
+| bad-release | `TargetDown` | 1 | 108 (108–108) | 91 (91–91) | 104 (104–104) | 1/1 | 1/1 |
+| disk-full | `DrillFilesystemAlmostFull` | 3 | 89 (84–92) | 18 (9–18) | 11 (9–13) | 3/3 | 3/3 |
+| oom-kill | `AppPodRestarting` | 3 | 89 (84–109) | 18 (11–27) | 71 (60–76) | 3/3 | 3/3 |
 <!-- results:end -->
 
 ## Deploying a new image (owner)

@@ -283,3 +283,31 @@ def test_resolve_can_count_from_the_inject(tmp_path):
     assert result["alerts"][A]["seconds"]["mitigated_to_resolved"] == 20.0
     assert result["within_max"]["resolve"] is False
     assert result["expected"]["resolve_from"] == "injected"
+
+
+def test_resolved_time_falls_back_to_the_polls(tmp_path):
+    """The history section is cut to a byte budget; a missing interval comes from the polls."""
+    copy_expected(tmp_path)
+    seq = FakeAws().alerts_seq
+    seq[-1] = alerts_out(180, [WATCHDOG], [])  # history without the drill's alert
+    result = drill.run_drill(FakeAws(alerts_seq=seq), "disk-full", root=tmp_path, now=lambda: T0)
+    a = result["alerts"][A]
+    assert a["resolved"] == ts(175) and a["resolved_from"] == "polls"
+    assert a["seconds"]["mitigated_to_resolved"] == 25.0
+    assert result["within_max"]["resolve"] is True
+
+
+def test_rebuild_redacts_again_and_recomputes(tmp_path, monkeypatch):
+    copy_expected(tmp_path)
+    drill.run_drill(FakeAws(), "disk-full", root=tmp_path, now=lambda: T0)
+    run = "2026-12-17-disk-full-1"
+    res = tmp_path / "results" / f"{run}.json"
+    before = json.loads(res.read_text())
+    res.write_text("{}")
+    monkeypatch.setenv("RL_REDACT_LITERALS", "node Ready")
+    [again] = drill.rebuild(root=tmp_path)
+    assert again["alerts"] == before["alerts"] and json.loads(res.read_text())["run"] == run
+    text = "".join(f.read_text() for f in (tmp_path / "results" / "evidence" / run).iterdir())
+    assert "<redacted-literal>" in text and "node Ready" not in text
+    with pytest.raises(drill.DrillError, match="not a run name"):
+        drill.rebuild(root=tmp_path, runs=["nonsense"])

@@ -2,6 +2,23 @@
 
 Newest entry first. Each entry: what happened, why, what changed.
 
+## 2026-12-16: A drill result said "not resolved" because the evidence was cut
+
+**What happened.** After Phase 7, `bad-release-1` reported `"resolve": false`, with no
+resolve time for `TargetDown`. The polls showed it firing at 20:39:46 and gone at
+20:40:06, well inside the maximum.
+
+**Why.** The resolve time came only from the ALERTS history in the `after-alerts`
+evidence. That history covered 30 minutes, so every alert of all seven runs, and the
+profile cuts each section to a byte budget. `TargetDown` was after the cut. The tool read
+a missing interval as "never resolved".
+
+**What changed.** The tool falls back to the first poll without the alert and records
+which source it used (`resolved_from`). The history covers 15 minutes, leaves out
+`Watchdog` and `InfoInhibitor`, and lists firing intervals first. `drill.py rebuild`
+recomputes the results from `results/raw` without the node. A result that disagrees with
+its own polls is now a check to make before believing either.
+
 ## 2026-12-16: Redaction missed values that followed a JSON escape
 
 **What happened.** The security gate on Phase 6 returned WARN for `tools/redact.py`. The

@@ -76,20 +76,24 @@ active_alerts() {
             | map("\(.key)=\(.value)") | join(","))}'
 }
 
-# Every alert's pending and firing intervals in the last 30 minutes, from the ALERTS
-# series in 10 s steps (the rules are evaluated every 30 s; gaps up to 30 s are one
-# interval): the times come from Prometheus, not from polling.
+# Every alert's pending and firing intervals in the last 15 minutes (one drill run),
+# from the ALERTS series in 10 s steps (the rules are evaluated every 30 s; gaps up to
+# 30 s are one interval): the times come from Prometheus, not from polling. Watchdog
+# and InfoInhibitor are left out and firing comes first, so the byte budget cuts
+# pending intervals of other alerts before it cuts a firing one.
 alert_history() {
   local end start
   end=$(date -u +%s)
-  start=$((end - 1800))
+  start=$((end - 900))
   prom "query_range?query=ALERTS&start=$start&end=$end&step=10" | jq -c '
-    .data.result[] | .metric as $m | [.values[][0]] as $t
-    | {alert: $m.alertname, state: $m.alertstate,
-       intervals: (reduce $t[] as $x ([];
-         if length > 0 and ($x - .[length - 1][1]) <= 30
-         then .[length - 1][1] = $x else . + [[$x, $x]] end)
-         | map(map(todate)))}'
+    [.data.result[] | .metric as $m | [.values[][0]] as $t
+     | select($m.alertname | IN("Watchdog", "InfoInhibitor") | not)
+     | {alert: $m.alertname, state: $m.alertstate,
+        intervals: (reduce $t[] as $x ([];
+          if length > 0 and ($x - .[length - 1][1]) <= 30
+          then .[length - 1][1] = $x else . + [[$x, $x]] end)
+          | map(map(todate)))}]
+    | sort_by(.state != "firing", .alert) | .[]'
 }
 
 alerts() {

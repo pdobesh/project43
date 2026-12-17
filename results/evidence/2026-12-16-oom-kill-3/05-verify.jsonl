@@ -1,0 +1,5 @@
+{"ts":"2026-12-16T20:33:07.440Z","event":"start","drill":"oom-kill","step":"verify"}
+{"ts":"2026-12-16T20:33:07.533Z","event":"state","drill":"oom-kill","target":"none","restarts_before":"?","injector":"absent"}
+{"ts":"2026-12-16T20:33:07.633Z","event":"section","name":"app-pods","rc":"0","text":"app-55d66d5657-2dgn6   true   3     OOMKilled\napp-55d66d5657-gtzz2   true   0     <none>"}
+{"ts":"2026-12-16T20:33:08.361Z","event":"health","ok":"true","nodes_ready":"True","app_ready":"2/2","loadgen_ready":"1/1","flux_not_ready":"none","leftovers":"none"}
+{"ts":"2026-12-16T20:33:08.365Z","event":"end","drill":"oom-kill","step":"verify","rc":"0"}

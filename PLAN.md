@@ -9,7 +9,8 @@ project42 node is gone). Phase 2 done (PR 4). Audit fixes in PR 5. Phase 3 done 
 Phase 4 done (PR 7, operator deny rules for Claude in PR 8; bootstrap applied by the owner
 2026-12-16). Phase 5 done (PR 9). Phase 6 done (PR 10; docs, ADR 0003 and the learning
 log in PR 11). Node checkpoints of Phases 1–4 passed on 2026-12-16 (see "Checked on the
-node" under Phase 4). Next: Phase 7, the owner's drill runs.
+node" under Phase 4). Phase 7 runs done 2026-12-16 (all seven inside the maxima;
+postmortems 0001–0003). Open: runbooks by hand, bad-release ×2 more, the final idle check.
 Working folder: `C:\pokusy\project43`.
 
 ---
@@ -451,6 +452,15 @@ As implemented (PR 10):
 - Follow each runbook by hand, fix what is unclear.
 - Write `postmortems/0001-<drill>.md` from `postmortems/TEMPLATE.md`.
 
+As run (2026-12-16, one node session, 20:13–20:40 UTC): all seven runs alerted and
+resolved inside the maxima, and `verify` was healthy with no leftovers after each. The
+first `bad-release` result said `"resolve": false`: the `after-alerts` history (30 minutes,
+all runs) was cut by its byte budget before `TargetDown`. Fixed in the results PR: the
+tool falls back to the first poll without the alert, the history covers 15 minutes
+without `Watchdog`, firing first, and `drill.py rebuild` recomputes results from
+`results/raw` without AWS. The runs were one automated loop, so the runbooks were not
+followed by hand (action items in the postmortems).
+
 ## 4. GitHub Actions
 
 | Workflow | Change |
@@ -467,11 +477,12 @@ As implemented (PR 10):
 
 ## 5. Acceptance (from the brief)
 
-- [ ] Two scripted drills ×3, `bad-release` ×1, all result files exist.
-- [ ] README table generated from the result files (`drills.yml` checks it).
-- [ ] Every `runbook_url` opens a real runbook.
-- [ ] After `cleanup`, `verify` reports a healthy node and cluster.
-- [ ] No false alerts when idle (Phase 2 checkpoint, 5 min, repeated at the end).
+- [x] Two scripted drills ×3, `bad-release` ×1, all result files exist.
+- [x] README table generated from the result files (`drills.yml` checks it).
+- [x] Every `runbook_url` opens a real runbook (four rules, four files; checked in CI).
+- [x] After `cleanup`, `verify` reports a healthy node and cluster (7 of 7 runs).
+- [ ] No false alerts when idle (Phase 2 checkpoint, 5 min, repeated at the end). The
+  start check passed (only `Watchdog`); the check at the end was not run.
 
 ## 6. Risks
 
