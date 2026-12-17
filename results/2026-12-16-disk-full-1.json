@@ -16,11 +16,14 @@
         "inject_to_firing": 92.0,
         "firing_to_mitigated": 18.5,
         "mitigated_to_resolved": 11.1
+      },
+      "checked": {
+        "to_firing": 92.0,
+        "to_resolved": 11.1
       }
     }
   },
   "expected": {
-    "detect_from": "injected",
     "detection_seconds": {
       "expected": 105,
       "max": 180
@@ -29,6 +32,7 @@
       "expected": 45,
       "max": 90
     },
+    "detect_from": "injected",
     "resolve_from": "mitigated"
   },
   "within_max": {

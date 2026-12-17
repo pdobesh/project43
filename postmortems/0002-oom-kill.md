@@ -31,7 +31,10 @@ the rule's 3-minute window, which cleanup cannot speed up.
 The `injected` event comes after the pod is ready again, not at the kill. The kubelet's
 back-off grows with each restart, so the gap from kill to `injected` grew from 1 to 12 to
 22 seconds. Measured from `killed_at` (the container's termination time), run 3 took
-131 seconds to alert. That is still inside 180, but the reported 109 understates it.
+131 seconds to alert. That is still inside 180, but the reported 109 understated it.
+Since then `expected.json` counts both maxima from the kill (`detect_from` and
+`resolve_from: killed`), and the result files were recomputed: the kill-based numbers
+above are now the checked ones (`checked` in each result), all inside the maxima.
 
 Other alerts during the runs, all from the chart and all pending only:
 
@@ -96,6 +99,6 @@ The alert resolved when the restart left the 3-minute window, as the hypothesis 
 
 | Action | Type (runbook, alert, drill, tool, docs) | Pull request |
 |---|---|---|
-| Measure oom-kill detection from `killed_at` (`detect_from: killed`) | drill, tool | |
+| Measure oom-kill detection from `killed_at` (`detect_from: killed`) | drill, tool | tool-followups |
 | Follow the runbook by hand in one run while the alert fires | runbook | |
 | Wait until `KubePodCrashLooping` has resolved before the next drill, or note it in the run | drill | |

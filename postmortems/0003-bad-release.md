@@ -102,7 +102,7 @@ left suspended.
 | Action | Type (runbook, alert, drill, tool, docs) | Pull request |
 |---|---|---|
 | Fall back to the polls for the resolve time; history 15 min, without Watchdog, firing first | tool | this PR |
-| Record each poll's duration, to explain slow polls | tool | |
+| Record each poll's duration, to explain slow polls | tool | tool-followups |
 | Run bad-release twice more in the next node session | drill | |
 | Run the pull-request path once (`broken.patch`) and record how CI stopped it | drill, docs | |
 | Follow both runbooks by hand in one run while the alerts fire | runbook | |

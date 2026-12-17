@@ -35,5 +35,9 @@ drill evidence after `tools/redact.py`. The events `tools/drill.py` reads:
 | `section` | any | output of one read-only command, cut to a budget |
 | `error` | any | the step failed; exit code 1 (2: bad arguments, 4: another step running) |
 
-`expected.json` holds the hypothesis in numbers: the alerts, the reference event
-(`detect_from`) and the expected and maximum seconds to firing and to resolved.
+`expected.json` holds the hypothesis in numbers: the alerts, the expected and maximum
+seconds to firing and to resolved, and where each count starts. `detect_from` is
+`injected` (the inject's `injected` event) or `killed` (oom-kill: the container's
+termination, which can be 20 s before `injected` because of the restart back-off).
+`resolve_from` is `mitigated` (default), `injected` or `killed`. Each result shows the
+checked numbers per alert under `checked`.

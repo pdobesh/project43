@@ -311,3 +311,63 @@ def test_rebuild_redacts_again_and_recomputes(tmp_path, monkeypatch):
     assert "<redacted-literal>" in text and "node Ready" not in text
     with pytest.raises(drill.DrillError, match="not a run name"):
         drill.rebuild(root=tmp_path, runs=["nonsense"])
+
+
+class KilledAws(FakeAws):
+    """oom-kill style: the container died 40 s before the inject's `injected` event."""
+
+    def drill(self, instance, name, step):
+        inv = super().drill(instance, name, step)
+        if step == "inject":
+            inv = drill.Invocation(inv.status, inv.code, inv.stdout.replace(
+                '"avail_pct": "3"', f'"avail_pct": "3", "killed_at": "{ts(-35)}"'))
+        return inv
+
+
+def edit_expected(root: Path, **kv) -> None:
+    f = root / "drills" / "disk-full" / "expected.json"
+    f.write_text(json.dumps(json.loads(f.read_text(encoding="utf-8")) | kv), encoding="utf-8")
+
+
+def test_detection_can_count_from_the_kill(tmp_path):
+    copy_expected(tmp_path)
+    edit_expected(tmp_path, detect_from="killed", detection_seconds={"expected": 60, "max": 100})
+    result = drill.run_drill(KilledAws(), "disk-full", root=tmp_path, now=lambda: T0)
+    a = result["alerts"][A]
+    # firing at +80 s: 75 s after `injected` (+5 s), but 115 s after the kill (-35 s).
+    assert a["seconds"]["inject_to_firing"] == 75.0
+    assert a["checked"]["to_firing"] == 115.0
+    assert result["within_max"]["detection"] is False
+    assert result["expected"]["detect_from"] == "killed"
+
+
+def test_killed_falls_back_to_injected_without_a_kill_time(tmp_path):
+    copy_expected(tmp_path)
+    edit_expected(tmp_path, detect_from="killed", resolve_from="killed")
+    a = drill.run_drill(FakeAws(), "disk-full", root=tmp_path, now=lambda: T0)["alerts"][A]
+    assert a["checked"] == {"to_firing": 75.0, "to_resolved": 165.0}
+
+
+def test_unknown_start_is_an_error(tmp_path):
+    copy_expected(tmp_path)
+    edit_expected(tmp_path, resolve_from="fixed")
+    with pytest.raises(drill.DrillError, match="unknown start 'fixed'"):
+        drill.run_drill(FakeAws(), "disk-full", root=tmp_path, now=lambda: T0)
+
+
+def test_every_poll_records_how_long_it_took(tmp_path):
+    copy_expected(tmp_path)
+    ticks = iter(range(0, 10_000, 7))
+    aws = FakeAws()
+    drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0)
+    raw = tmp_path / "results" / "raw" / "2026-12-17-disk-full-1"
+    markers = [json.loads(x) for f in ("poll-firing.jsonl", "poll-resolved.jsonl")
+               for x in (raw / f).read_text(encoding="utf-8").splitlines() if '"poll"' in x]
+    assert [m["n"] for m in markers] == [1, 2, 1, 2]
+    assert all(isinstance(m["seconds"], float) and m["seconds"] >= 0 for m in markers)
+    # A slow poll is logged.
+    rec = drill.Recorder(tmp_path / "r")
+    seq = [alerts_out(30, [WATCHDOG, firing(20)])]
+    drill.wait_alerts(FakeAws(alerts_seq=seq), "i", rec, "p", [A], True, 100, clock=lambda: next(ticks) * 10)
+    m = json.loads((tmp_path / "r" / "p.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert m["seconds"] == 70.0
