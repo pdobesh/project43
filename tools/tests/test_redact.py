@@ -58,6 +58,11 @@ def masked(text: str) -> str:
         ("ntp 203.0.113.7 reachable", "ntp <public-ip> reachable", "public-ip"),
         ("from 3.120.1.2:443", "from <public-ip>:443", "public-ip"),
         ("v6 2001:4860:4860::8888 up", "v6 <public-ip> up", "public-ip"),
+        ("pod 10.42.0.15:8080 node 10.0.1.5", "pod <private-ip>:8080 node <private-ip>", "private-ip"),
+        ("172.16.0.1 172.31.255.255 192.168.1.1", "<private-ip> <private-ip> <private-ip>", "private-ip"),
+        ("host ip-10-42-1-17 up", "host ip-<private-ip> up", "private-ip"),
+        ("010.042.000.015", "<private-ip>", "private-ip"),
+        ("172.15.0.1 172.32.0.1 192.169.1.1", "<public-ip> <public-ip> <public-ip>", "public-ip"),
     ],
 )
 def test_each_pattern_is_masked(text, want, kind):
@@ -69,15 +74,14 @@ def test_each_pattern_is_masked(text, want, kind):
 @pytest.mark.parametrize(
     "text",
     [
-        "pod 10.42.0.15:8080 and node 10.0.1.5",
-        "172.16.0.1 172.31.255.255 192.168.1.1 100.64.0.10 169.254.169.123 127.0.0.1",
+        "100.64.0.10 169.254.169.123 127.0.0.1 0.0.0.0",
         "fe80::1 fd00::1 ::1",
         "2026-12-16T15:26:50.071Z event at 15:26:50",
         "image@sha256:" + "ab" * 32,
         "1073741824 bytes, 31457280000 bytes, 1734362400000 ms",
         "automountServiceAccountToken: false",
         "token: <redacted>",
-        "app-7d9f8c6b5-x2k4p ip-10-42-1-17 kube v1.31.4",
+        "app-7d9f8c6b5-x2k4p kube v1.31.4",
     ],
 )
 def test_harmless_text_is_kept(text):

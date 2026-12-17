@@ -2,6 +2,20 @@
 
 Newest entry first. Each entry: what happened, why, what changed.
 
+## 2026-12-17: Private addresses were kept in public evidence
+
+**What happened.** The audit of the public repository found the node's and the pods'
+private addresses (`10.42.x`, `10.244.x`) in the drill evidence, 48 times.
+
+**Why.** `redact.py` masked public addresses only and kept private ones on purpose: they
+are not reachable from outside. They still give away the address plan of the node and the
+cluster, and nothing in the evidence needs them.
+
+**What changed.** IPv4 addresses in 10/8, 172.16/12 and 192.168/16 (also dashed, as in
+`ip-10-0-0-1`) become `<private-ip>`. Loopback, link-local (the metadata address) and
+100.64/10 stay: they are fixed values, not this account's. The evidence was regenerated
+from `results/raw`, and `redact.py --check` finds none left.
+
 ## 2026-12-17: Dependabot's base-image pull request could not pass the required checks
 
 **What happened.** Dependabot's pull request for the `app/Dockerfile` base images stayed
