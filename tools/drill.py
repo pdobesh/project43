@@ -267,11 +267,13 @@ class Recorder:
             (self.raw / f"{self.n:02d}-{name}.stderr.txt").write_text(inv.stderr, encoding="utf-8", newline="\n")
         self.files.append(f)
 
-    def append(self, name: str, inv: Invocation, poll: int) -> None:
+    def append(self, name: str, inv: Invocation, poll: int, took: float | None = None) -> None:
+        """One poll: a marker with its number and how long the SSM call took, then its output."""
         self.raw.mkdir(parents=True, exist_ok=True)
         f = self.raw / f"{name}.jsonl"
+        marker = {"event": "poll", "n": poll} | ({} if took is None else {"seconds": round(took, 1)})
         with f.open("a", encoding="utf-8", newline="\n") as fh:
-            fh.write(json.dumps({"event": "poll", "n": poll}) + "\n" + inv.stdout.rstrip("\n") + "\n")
+            fh.write(json.dumps(marker) + "\n" + inv.stdout.rstrip("\n") + "\n")
 
 
 def wait_alerts(aws: Aws, inst: str, rec: Recorder, name: str, alerts: list[str], until_firing: bool,
@@ -283,8 +285,12 @@ def wait_alerts(aws: Aws, inst: str, rec: Recorder, name: str, alerts: list[str]
     n = 0
     while True:
         n += 1
+        began = clock()
         inv = aws.evidence(inst, "alerts")
-        rec.append(name, inv, n)
+        took = clock() - began
+        rec.append(name, inv, n, took)
+        if took > 2 * POLL_SECONDS:
+            log(f"poll {n} took {took:.0f} s")
         now = active(inv.events)
         polls += now
         states = {a["alert"]: a.get("state") for a in now if a.get("alert") in alerts}
@@ -404,25 +410,33 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
     not_before = (start or t_inject or datetime.min.replace(tzinfo=UTC)) - timedelta(seconds=FOR_SECONDS)
     times = alert_times(expected["alerts"], polls + polls_after, seen, history, not_before, snaps)
 
+    injected = first(inj, "injected") or {}
+    # The maxima count from the moment expected.json names: "injected" (the inject's last
+    # event), "killed" (oom-kill: the container's termination, before the kubelet's
+    # restart back-off) or, for resolving, "mitigated" (the default).
+    starts = {"injected": t_inject, "killed": parse_ts(injected.get("killed_at")) or t_inject,
+              "mitigated": t_mitigated}
+    detect_from = expected.get("detect_from", "injected")
+    resolve_from = expected.get("resolve_from", "mitigated")
+    for k in (detect_from, resolve_from):
+        if k not in starts:
+            raise DrillError(f"expected.json: unknown start {k!r} (one of {', '.join(starts)})")
     per_alert = {}
     ok_detect = ok_resolve = True
-    # resolve_seconds counts from the fix (default) or, where cleanup cannot speed the
-    # recovery up (oom-kill: the restart must leave the rule's window), from the inject.
-    resolve_start = t_inject if expected.get("resolve_from") == "injected" else t_mitigated
     for a, t in times.items():
         s = {
             "inject_to_firing": seconds(t_inject, t.firing),
             "firing_to_mitigated": seconds(t.firing, t_mitigated),
             "mitigated_to_resolved": seconds(t_mitigated, t.resolved),
         }
+        checked = {"to_firing": seconds(starts[detect_from], t.firing),
+                   "to_resolved": seconds(starts[resolve_from], t.resolved)}
         per_alert[a] = {"pending": iso(t.pending), "firing": iso(t.firing), "resolved": iso(t.resolved),
-                        "resolved_from": t.resolved_from, "seconds": s}
-        if s["inject_to_firing"] is None or s["inject_to_firing"] > expected["detection_seconds"]["max"]:
+                        "resolved_from": t.resolved_from, "seconds": s, "checked": checked}
+        if checked["to_firing"] is None or checked["to_firing"] > expected["detection_seconds"]["max"]:
             ok_detect = False
-        to_resolved = seconds(resolve_start, t.resolved)
-        if to_resolved is None or to_resolved > expected["resolve_seconds"]["max"]:
+        if checked["to_resolved"] is None or checked["to_resolved"] > expected["resolve_seconds"]["max"]:
             ok_resolve = False
-    injected = first(inj, "injected") or {}
     health = first(ver, "health") or {}
     return {
         "schema": 1,
@@ -433,8 +447,8 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
         "t_mitigated": iso(t_mitigated),
         "mitigated_by": mitigated.get("event"),
         "alerts": per_alert,
-        "expected": {k: expected[k] for k in ("detect_from", "detection_seconds", "resolve_seconds")}
-        | {"resolve_from": expected.get("resolve_from", "mitigated")},
+        "expected": {k: expected[k] for k in ("detection_seconds", "resolve_seconds")}
+        | {"detect_from": detect_from, "resolve_from": resolve_from},
         "within_max": {"detection": ok_detect, "resolve": ok_resolve},
         "detected": set(expected["alerts"]) <= seen,
         "resolved_in_time": bool(last) and not (last[0][1] & set(expected["alerts"])),

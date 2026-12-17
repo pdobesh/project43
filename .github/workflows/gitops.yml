@@ -65,7 +65,8 @@ jobs:
             jq -e --arg d "$d" '
               .drill == $d and (.inject | IN("scripted", "manual"))
               and (.alerts | type == "array" and length > 0)
-              and (.detect_from | type == "string")
+              and (.detect_from | IN("injected", "killed"))
+              and ((.resolve_from // "mitigated") | IN("injected", "killed", "mitigated"))
               and (.detection_seconds.expected <= .detection_seconds.max)
               and (.resolve_seconds.expected <= .resolve_seconds.max)
               and (.hypothesis | type == "string" and length > 20)' "drills/$d/expected.json" >/dev/null \

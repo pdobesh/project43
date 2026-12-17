@@ -16,6 +16,10 @@
         "inject_to_firing": 107.9,
         "firing_to_mitigated": 91.0,
         "mitigated_to_resolved": 53.6
+      },
+      "checked": {
+        "to_firing": 107.9,
+        "to_resolved": 53.6
       }
     },
     "TargetDown": {
@@ -27,11 +31,14 @@
         "inject_to_firing": 107.9,
         "firing_to_mitigated": 91.0,
         "mitigated_to_resolved": 104.1
+      },
+      "checked": {
+        "to_firing": 107.9,
+        "to_resolved": 104.1
       }
     }
   },
   "expected": {
-    "detect_from": "injected",
     "detection_seconds": {
       "expected": 135,
       "max": 210
@@ -40,6 +47,7 @@
       "expected": 90,
       "max": 150
     },
+    "detect_from": "injected",
     "resolve_from": "mitigated"
   },
   "within_max": {
