@@ -3,6 +3,7 @@
 # that fills it, the deleted files still open (none), then the node and cluster health.
 # shellcheck source=node/lib.sh
 . "${RL_HERE:?run through node/drill.sh}/lib.sh"
+DISK_FILE="$DISK_MNT/data-export.tmp"
 
 if mountpoint -q "$DISK_MNT"; then
   size=$(df --output=size -B1 "$DISK_MNT" | tail -n 1 | tr -d ' ')

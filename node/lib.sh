@@ -68,9 +68,8 @@ DISK_IMG=/var/lib/rl-drill.img
 DISK_MNT=/var/lib/rl-drill
 DISK_UNIT=rl-drill-holder
 OOM_POD=rl-oom-injector
-# The file of the disk-full-visible drill, and the app's drill flag file (HEALTH_FAIL_FILE in
-# app/service/main.py) that the health-check-fail drill creates inside an app container.
-DISK_FILE="$DISK_MNT/data-export.tmp"
+# The app's drill flag file (HEALTH_FAIL_FILE in app/service/main.py) that the health-check-fail
+# drill creates inside an app container.
 HEALTH_FLAG=/tmp/health-fail
 
 # The app pods, by name.

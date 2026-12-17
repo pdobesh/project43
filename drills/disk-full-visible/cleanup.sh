@@ -3,6 +3,7 @@
 # remove the image. Anything already gone is skipped.
 # shellcheck source=node/lib.sh
 . "${RL_HERE:?run through node/drill.sh}/lib.sh"
+DISK_FILE="$DISK_MNT/data-export.tmp"
 
 if mountpoint -q "$DISK_MNT"; then
   if [[ -e "$DISK_FILE" ]]; then
