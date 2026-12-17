@@ -465,8 +465,9 @@ jobs:
           step disk-full-visible verify root
           expect "disk-full-visible verify injected" "$(field state injected)" true
           expect "disk-full-visible verify file" "$(field state file)" present
-          jq -e 'select(.event == "section" and .name == "deleted-open-files") | (.text // "") | test("\\(deleted\\)") | not' <<<"$OUT" >/dev/null \
-            && ok "disk-full-visible: lsof shows no deleted file" || fail "disk-full-visible: a deleted open file"
+          lsof_text=$(jq -r 'select(.event == "section" and .name == "deleted-open-files") | .text // ""' <<<"$OUT")
+          [[ "$lsof_text" != *"(deleted)"* ]] && ok "disk-full-visible: lsof shows no deleted file" \
+            || { echo "$lsof_text" | head -n 5 | sed 's/^/      lsof: /'; fail "disk-full-visible: a deleted open file"; }
           step disk-full-visible cleanup root
           expect "disk-full-visible cleanup exit" "$RC" 0
           pct=$(field mitigated avail_pct)
