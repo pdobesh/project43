@@ -13,7 +13,7 @@ if mountpoint -q "$DISK_MNT"; then
   section df head 300 df -h "$DISK_MNT"
   section du head 200 du -sh "$DISK_MNT"
   section files head 400 ls -la "$DISK_MNT"
-  section deleted-open-files head 600 lsof -nP +L1 "$DISK_MNT"
+  section deleted-open-files head 600 lsof -nP -a +L1 "$DISK_MNT"
 else
   emit state drill disk-full-visible injected false
 fi
