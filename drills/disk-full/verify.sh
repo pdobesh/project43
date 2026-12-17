@@ -10,7 +10,7 @@ if mountpoint -q "$DISK_MNT"; then
   emit state drill disk-full injected true avail_pct "$((avail * 100 / size))"
   section df head 300 df -h "$DISK_MNT"
   section du head 200 du -sh "$DISK_MNT"
-  section deleted-open-files head 600 lsof -nP +L1 "$DISK_MNT"
+  section deleted-open-files head 600 lsof -nP -a +L1 "$DISK_MNT"
 else
   emit state drill disk-full injected false
 fi
