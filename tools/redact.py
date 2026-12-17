@@ -16,14 +16,16 @@ Masked, each with a fixed placeholder:
     e-mail addresses                                <email>
     EC2 instance IDs                                <instance-id>
     public IPv4 (also dashed, as in ec2-1-2-3-4) and IPv6   <public-ip>
+    private IPv4 (10/8, 172.16/12, 192.168/16; also dashed)  <private-ip>
     every value in RL_REDACT_LITERALS               <redacted-literal>
 
 RL_REDACT_LITERALS is a comma-separated list kept only in the owner's shell (the
 account ID, the state bucket's name, ...), never in the repository: each value is
 masked wherever it appears, whatever surrounds it.
 
-Kept: private and special addresses (10/8, 172.16/12, 192.168/16, 100.64/10,
-169.254/16, 127/8, IPv6 link-local, unique-local and loopback), timestamps, digests.
+Kept: special addresses (100.64/10, 169.254/16, 127/8, 0/8, IPv6 link-local, unique-local
+and loopback), timestamps, digests. Private IPv4 addresses are masked: they are not
+reachable from outside, but they give away the address plan of the node and the cluster.
 
 Evidence is JSON lines whose strings hold multi-line command output, so a value can
 follow a "\\n" escape. A line that is JSON is decoded, every string in it is masked,
@@ -86,19 +88,24 @@ IPV4_DASHED = re.compile(r"(?<![0-9])([0-9]{1,3})-([0-9]{1,3})-([0-9]{1,3})-([0-
 # Candidates only; ipaddress decides. Times such as 15:26:50 are not valid IPv6.
 IPV6 = re.compile(r"(?:(?<=\\[ntr])|(?<![0-9A-Za-z:]))[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![0-9A-Za-z:])")
 
-KEEP_V4 = [ipaddress.ip_network(n) for n in (
-    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
-    "169.254.0.0/16", "127.0.0.0/8", "0.0.0.0/8",
-)]
+PRIVATE_V4 = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+KEEP_V4 = [ipaddress.ip_network(n) for n in ("100.64.0.0/10", "169.254.0.0/16", "127.0.0.0/8", "0.0.0.0/8")]
+
+
+def _v4_kind(parts: tuple[str, ...]) -> str | None:
+    """"public", "private" or None (not an address, or one that is kept). Leading zeros are
+    read as decimal (010 = 10)."""
+    nums = [int(p) for p in parts]
+    if any(n > 255 for n in nums):
+        return None
+    addr = ipaddress.IPv4Address(".".join(map(str, nums)))
+    if any(addr in net for net in KEEP_V4):
+        return None
+    return "private" if any(addr in net for net in PRIVATE_V4) else "public"
 
 
 def _public_v4(parts: tuple[str, ...]) -> bool:
-    """Leading zeros are read as decimal (010 = 10)."""
-    nums = [int(p) for p in parts]
-    if any(n > 255 for n in nums):
-        return False
-    addr = ipaddress.IPv4Address(".".join(map(str, nums)))
-    return not any(addr in net for net in KEEP_V4)
+    return _v4_kind(parts) == "public"
 
 
 def _public_v6(text: str) -> bool:
@@ -146,15 +153,15 @@ def redact_text(text: str, counts: Counter) -> str:
 
     text = ACCOUNT.sub(account, text)
 
-    def ip(m: re.Match[str], public: bool) -> str:
-        if public:
-            counts["public-ip"] += 1
-            return "<public-ip>"
+    def ip(m: re.Match[str], kind: str | None) -> str:
+        if kind:
+            counts[f"{kind}-ip"] += 1
+            return f"<{kind}-ip>"
         return m.group(0)
 
-    text = IPV4.sub(lambda m: ip(m, _public_v4(m.groups())), text)
-    text = IPV4_DASHED.sub(lambda m: ip(m, _public_v4(m.groups())), text)
-    text = IPV6.sub(lambda m: ip(m, _public_v6(m.group(0))), text)
+    text = IPV4.sub(lambda m: ip(m, _v4_kind(m.groups())), text)
+    text = IPV4_DASHED.sub(lambda m: ip(m, _v4_kind(m.groups())), text)
+    text = IPV6.sub(lambda m: ip(m, "public" if _public_v6(m.group(0)) else None), text)
     return text
 
 
