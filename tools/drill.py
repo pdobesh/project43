@@ -2,7 +2,7 @@
 """Run one drill on the node through SSM and record when its alerts fired.
 
 Usage (the owner, in WSL, with the operator profile from the bootstrap output):
-    python3 tools/drill.py run <drill> [--run N]     # disk-full | oom-kill | bad-release
+    python3 tools/drill.py run <drill> [--run N]     # disk-full | oom-kill | bad-release | disk-full-visible | health-check-fail
     python3 tools/drill.py evidence <profile> [--pod NAME]   # one evidence profile
     python3 tools/drill.py check-denied              # AWS-RunShellScript must be denied
 
@@ -47,7 +47,7 @@ REGION = "eu-north-1"
 PROFILE = f"{PROJECT}-rl-operator"
 DOC_DRILL = f"{PROJECT}-rl-drill"
 DOC_EVIDENCE = f"{PROJECT}-rl-evidence"
-DRILLS = ("disk-full", "oom-kill", "bad-release")
+DRILLS = ("disk-full", "oom-kill", "bad-release", "disk-full-visible", "health-check-fail")
 PROFILES = ("cluster", "pod", "node", "alerts", "changes")
 FOR_SECONDS = 60  # every rule in deploy/alerts has "for: 1m" (checked by a test)
 POLL_SECONDS = 10

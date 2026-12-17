@@ -1,0 +1,9 @@
+{
+  "drill": "disk-full-visible",
+  "inject": "scripted",
+  "alerts": ["DrillFilesystemAlmostFull"],
+  "detect_from": "injected",
+  "detection_seconds": {"expected": 105, "max": 180},
+  "resolve_seconds": {"expected": 45, "max": 90},
+  "hypothesis": "The same alert as disk-full, from another cause. node-exporter scrape (30 s) + rule evaluation (30 s) + for 1m: the alert fires 1.5 to 2 minutes after the file is written, and resolves within 1.5 minutes after the file is removed (next scrape and evaluation; no for clause on the way back)."
+}

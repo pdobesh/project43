@@ -16,6 +16,11 @@ drills/<drill>/README.md    hypothesis, steps, what to look at
 | `disk-full` | a deleted file held open fills a 1 GiB drill filesystem at `/var/lib/rl-drill` | `DrillFilesystemAlmostFull` |
 | `oom-kill` | a one-off pod drives one app container over its memory limit | `AppPodRestarting` |
 | `bad-release` | a merged change points the app Service at a port nothing listens on | `AppHighErrorRate`, `TargetDown` |
+| `disk-full-visible` | an ordinary file fills the same drill filesystem (confuser of `disk-full`) | `DrillFilesystemAlmostFull` |
+| `health-check-fail` | the liveness probe fails and the kubelet restarts the container (confuser of `oom-kill`) | `AppPodRestarting` |
+
+The last two are *confusers* for Brief 10's evaluation: the same alert as an earlier drill, a
+different cause, with the evidence that tells them apart (see each README).
 
 `bad-release` is made on the node as drift (Flux's `app` suspended): the same change as
 a pull request is stopped by the required `flux` check. See its README.

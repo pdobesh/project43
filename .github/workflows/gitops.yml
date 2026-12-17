@@ -58,7 +58,7 @@ jobs:
         run: |
           mapfile -t known < <(yq '.spec.groups[].rules[].alert' deploy/alerts/rules.yaml | grep -vxE -- '---|null')
           FAILED=0
-          for d in disk-full oom-kill bad-release; do
+          for d in disk-full oom-kill bad-release disk-full-visible health-check-fail; do
             for f in inject.sh verify.sh cleanup.sh README.md expected.json; do
               [[ -f "drills/$d/$f" ]] || { echo "::error::drills/$d/$f missing"; FAILED=1; }
             done
@@ -457,8 +457,39 @@ jobs:
           step disk-full cleanup root
           expect "disk-full cleanup again" "$RC" 0
 
+          echo "== disk-full-visible (runner, root)"
+          step disk-full-visible inject root
+          expect "disk-full-visible inject exit" "$RC" 0
+          pct=$(field injected avail_pct)
+          [[ -n "$pct" && "$pct" -lt 10 ]] && ok "disk-full-visible: ${pct} % available" || fail "disk-full-visible: available ${pct:-?} %"
+          step disk-full-visible verify root
+          expect "disk-full-visible verify injected" "$(field state injected)" true
+          expect "disk-full-visible verify file" "$(field state file)" present
+          jq -e 'select(.event == "section" and .name == "deleted-open-files") | .text | test("\\(deleted\\)") | not' <<<"$OUT" >/dev/null \
+            && ok "disk-full-visible: lsof shows no deleted file" || fail "disk-full-visible: a deleted open file"
+          step disk-full-visible cleanup root
+          expect "disk-full-visible cleanup exit" "$RC" 0
+          pct=$(field mitigated avail_pct)
+          [[ -n "$pct" && "$pct" -gt 90 ]] && ok "disk-full-visible mitigated: ${pct} % available" || fail "disk-full-visible mitigated: ${pct:-?} %"
+          step disk-full-visible cleanup root
+          expect "disk-full-visible cleanup again" "$RC" 0
+
+          echo "== health-check-fail"
+          step health-check-fail inject
+          expect "health-check-fail inject exit" "$RC" 0
+          expect "health-check-fail last state" "$(field injected reason)" Error
+          step health-check-fail inject
+          expect "health-check-fail inject twice" "$RC" 1
+          step health-check-fail verify
+          expect "health-check-fail verify injected" "$(field state injected)" true
+          step health-check-fail cleanup
+          expect "health-check-fail cleanup exit" "$RC" 0
+          [[ -n "$(field mitigated ts)" ]] && ok "health-check-fail mitigated" || fail "health-check-fail: no mitigated record"
+          step health-check-fail cleanup
+          expect "health-check-fail cleanup again" "$RC" 0
+
           echo "== after every cleanup"
-          for d in disk-full oom-kill bad-release; do
+          for d in disk-full oom-kill bad-release disk-full-visible health-check-fail; do
             step "$d" verify root
             expect "$d verify health" "$(field health ok)" true
           done

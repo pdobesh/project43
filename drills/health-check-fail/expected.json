@@ -1,0 +1,10 @@
+{
+  "drill": "health-check-fail",
+  "inject": "scripted",
+  "alerts": ["AppPodRestarting"],
+  "detect_from": "killed",
+  "detection_seconds": {"expected": 105, "max": 180},
+  "resolve_seconds": {"expected": 180, "max": 300},
+  "resolve_from": "mitigated",
+  "hypothesis": "The same alert as oom-kill, from another cause. kube-state-metrics scrape (30 s) + rule evaluation (30 s) + for 1m: the alert fires 1.5 to 2 minutes after the first restart. The flag survives restarts (emptyDir), so the container restarts about every 30 s until cleanup; the alert resolves when the last restart leaves the 3-minute window, about 3 minutes after cleanup."
+}

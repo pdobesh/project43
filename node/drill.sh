@@ -1,7 +1,7 @@
 #!/bin/bash
 # Entry point of the SSM document <project>-rl-drill: one step of one drill.
 #   drill.sh <drill> <step>
-#     drill  disk-full | oom-kill | bad-release
+#     drill  disk-full | oom-kill | bad-release | disk-full-visible | health-check-fail
 #     step   inject | verify | cleanup
 # The document allows only these values; they are checked here again. The step itself
 # is drills/<drill>/<step>.sh, which prints JSON lines with its own timestamps.
@@ -12,7 +12,7 @@
 
 drill=${1:-}
 step=${2:-}
-case "$drill" in disk-full | oom-kill | bad-release) ;; *)
+case "$drill" in disk-full | oom-kill | bad-release | disk-full-visible | health-check-fail) ;; *)
   emit error reason "unknown drill" drill "$drill"
   exit 2
   ;;
