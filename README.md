@@ -304,6 +304,7 @@ cd /mnt/c/pokusy/project43
 python3 tools/drill.py check-denied            # AWS-RunShellScript must be denied
 python3 tools/drill.py evidence cluster        # any profile, printed redacted
 python3 tools/drill.py run disk-full           # inject, wait for the alert, cleanup, record
+python3 tools/drill.py run disk-full --hold    # ... but wait for Enter after the alert fires
 python3 tools/drill.py rebuild                 # redact results/raw again, recompute results (no AWS)
 python3 tools/results_table.py                 # refresh the table below
 ```
@@ -314,6 +315,13 @@ after. Alert times come from Prometheus: pending is the alert's `activeAt`, firi
 `activeAt` + the rule's 1 minute, resolved is the end of the firing interval in the
 `ALERTS` history. It refuses to start while an expected alert is still active (for
 `oom-kill`, about 3.5 minutes after the previous kill).
+
+`--hold` leaves the fault in place once the alerts fire, so the runbook can be followed
+by hand in a second Session Manager shell (runbooks/README.md, "Getting to the cluster").
+Enter, or 8 minutes, continues with cleanup. The wait is recorded as `held_seconds` and is
+part of firing → mitigated, which then is a person's response time. The maxima are not
+affected. For `oom-kill` the alert resolves by itself about 3 minutes after the kill, so
+there are only about 1.5 minutes in which to diagnose.
 
 Phase 7 in one go (about 40 minutes of drills; each run waits until its alerts resolve,
 so the next one starts clean, and the loop stops at the first failed run):

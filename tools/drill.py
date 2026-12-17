@@ -51,6 +51,9 @@ DRILLS = ("disk-full", "oom-kill", "bad-release")
 PROFILES = ("cluster", "pod", "node", "alerts", "changes")
 FOR_SECONDS = 60  # every rule in deploy/alerts has "for: 1m" (checked by a test)
 POLL_SECONDS = 10
+# The longest `--hold`: with the 15-minute alert history on the node, a run (detect, hold,
+# resolve) has to end within it, or the first firing interval falls out of the history.
+HOLD_MAX_SECONDS = 480
 TERMINAL = {"Success", "Failed", "Cancelled", "TimedOut", "Cancelling", "Undeliverable", "Terminated",
             "DeliveryTimedOut", "ExecutionTimedOut"}
 
@@ -267,6 +270,11 @@ class Recorder:
             (self.raw / f"{self.n:02d}-{name}.stderr.txt").write_text(inv.stderr, encoding="utf-8", newline="\n")
         self.files.append(f)
 
+    def note(self, name: str, event: dict) -> None:
+        """One event of the tool's own (not SSM output) as <name>.jsonl."""
+        self.raw.mkdir(parents=True, exist_ok=True)
+        (self.raw / f"{name}.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8", newline="\n")
+
     def append(self, name: str, inv: Invocation, poll: int, took: float | None = None) -> None:
         """One poll: a marker with its number and how long the SSM call took, then its output."""
         self.raw.mkdir(parents=True, exist_ok=True)
@@ -304,7 +312,33 @@ def wait_alerts(aws: Aws, inst: str, rec: Recorder, name: str, alerts: list[str]
         aws.sleep(POLL_SECONDS)
 
 
-def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, now=utc_now) -> dict:
+def owner_hold(max_seconds: float, stdin=None, clock=time.monotonic) -> float:
+    """Leave the fault in place while the owner follows the runbook; Enter (or the maximum)
+    continues with cleanup. Returns the seconds held."""
+    import select
+
+    stdin = stdin or sys.stdin
+    log(f"alerts are firing. Follow the runbook now; press Enter to clean up (at most "
+        f"{max_seconds / 60:.0f} minutes)")
+    began = clock()
+    try:
+        ready, _, _ = select.select([stdin], [], [], max_seconds)
+    except (OSError, ValueError):  # stdin is not a selectable stream: do not hold
+        return 0.0
+    except KeyboardInterrupt:  # Ctrl-C while the fault is in place: clean up, do not leave it
+        log("interrupted: cleaning up")
+        return clock() - began
+    if ready:
+        stdin.readline()
+    else:
+        log("hold time is up")
+    return clock() - began
+
+
+def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, now=utc_now,
+              hold=None) -> dict:
+    """hold: called once the alerts fire, with the longest wait allowed; it returns the
+    seconds it waited (the owner follows the runbook meanwhile)."""
     expected = json.loads((root / "drills" / drill / "expected.json").read_text(encoding="utf-8"))
     alerts: list[str] = expected["alerts"]
     results = root / "results"
@@ -335,6 +369,12 @@ def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, n
     detect_timeout = 2 * expected["detection_seconds"]["max"] + 60
     _, seen, fired = wait_alerts(aws, inst, rec, "poll-firing", alerts, True, detect_timeout)
     log("all expected alerts firing" if fired else f"timeout: only {sorted(seen) or 'none'} fired")
+
+    if hold and fired:
+        began = now()
+        held = hold(HOLD_MAX_SECONDS)
+        rec.note("hold", {"ts": iso(began), "event": "hold", "seconds": round(held, 1)})
+        log(f"held {held:.0f} s before cleanup")
 
     log(f"{drill} cleanup")
     cln = aws.drill(inst, drill, "cleanup")
@@ -452,6 +492,7 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
         "within_max": {"detection": ok_detect, "resolve": ok_resolve},
         "detected": set(expected["alerts"]) <= seen,
         "resolved_in_time": bool(last) and not (last[0][1] & set(expected["alerts"])),
+        "held_seconds": (read_events(evidence / "hold.jsonl") or [{}])[0].get("seconds"),
         "health_after_cleanup": health.get("ok") == "true",
         "leftovers_after_cleanup": health.get("leftovers"),
         "evidence": f"results/evidence/{run_id}/",
@@ -469,6 +510,9 @@ def main(argv: list[str] | None = None, aws: Aws | None = None) -> int:
     r = sub.add_parser("run", help="run one drill and record its result")
     r.add_argument("drill", choices=DRILLS)
     r.add_argument("--run", type=int, help="run number (default: next free for this drill)")
+    r.add_argument("--hold", action="store_true",
+                   help="once the alerts fire, wait for Enter (at most 8 minutes) before cleanup, "
+                        "to follow the runbook by hand")
     e = sub.add_parser("evidence", help="print one evidence profile (redacted)")
     # dest differs from --profile (the AWS profile), which it would overwrite.
     e.add_argument("evidence_profile", metavar="profile", choices=PROFILES)
@@ -487,7 +531,7 @@ def main(argv: list[str] | None = None, aws: Aws | None = None) -> int:
     aws = aws or Aws(args.profile, args.region)
     try:
         if args.cmd == "run":
-            result = run_drill(aws, args.drill, run=args.run)
+            result = run_drill(aws, args.drill, run=args.run, hold=owner_hold if args.hold else None)
             print(json.dumps(result["within_max"] | {"health_after_cleanup": result["health_after_cleanup"]}))
             ok = all(result["within_max"].values()) and result["health_after_cleanup"]
             return 0 if ok else 1
