@@ -11,7 +11,7 @@ restart) look the same, the cause is different.
 
 | | oom-kill | health-check-fail |
 |---|---|---|
-| last state of the container | `OOMKilled`, exit code 137 | `Error`, exit code 143 (SIGTERM from the kubelet) |
+| last state of the container | `OOMKilled`, exit code 137 | `Completed`, exit code 0 (the kubelet sends SIGTERM and the app exits cleanly; seen in the CI run in kind) |
 | kernel log | `Memory cgroup out of memory: Killed process …` | no OOM line |
 | memory | at the limit (128 MiB) | far below it |
 | events | `BackOff` | `Unhealthy`: `Liveness probe failed: HTTP probe failed with statuscode: 503` |
@@ -35,7 +35,7 @@ The other app replica keeps serving, so `AppHighErrorRate` is not expected.
 
 ## What to look at
 
-- `kubectl describe pod` (the owner's shell): `Last State: Terminated, Reason: Error`, exit code 143,
+- `kubectl describe pod` (the owner's shell): `Last State: Terminated, Reason: Completed`, exit code 0,
   and the events `Liveness probe failed`.
 - `node_kernel` evidence: no OOM line. Memory graph: flat and low.
 - The runbook: its first question is why the container stopped last time.
