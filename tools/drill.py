@@ -12,13 +12,15 @@ Usage (the owner, in WSL, with the operator profile from the bootstrap output):
  3. evidence alerts every 10 s until every expected alert fires (or a timeout)
  4. drill <drill> cleanup (t_mitigated), then verify (health after cleanup)
  5. evidence alerts every 10 s until the expected alerts are gone
- 6. evidence alerts (with the 30-minute history) and cluster after
+ 6. evidence alerts (with the 15-minute history) and cluster after
  7. raw outputs in results/raw/<run>/ (gitignored), tools/redact.py copies them to
     results/evidence/<run>/, and results/<run>.json is written from the redacted copies
 
 Alert times come from Prometheus, not from this tool's clock: pending is the alert's
 activeAt, firing is activeAt + the rule's 1 minute, resolved is the end of the firing
-interval in the ALERTS history (10 s steps).
+interval in the ALERTS history (10 s steps), or the first poll without the alert when
+the history section (cut to a byte budget) does not have it. `rebuild` redacts
+results/raw again (for example with RL_REDACT_LITERALS set) and recomputes the results.
 
 Uses the AWS CLI (no SDK), like tools/session.py: --profile (default
 project43-rl-operator), region eu-north-1. Standard library only.
@@ -182,6 +184,19 @@ class AlertTimes:
     pending: datetime | None = None
     firing: datetime | None = None
     resolved: datetime | None = None
+    resolved_from: str | None = None  # "history" (Prometheus) or "polls" (first poll without it)
+
+
+def snapshots(events: list[dict]) -> list[tuple[datetime, set[str]]]:
+    """Each poll's time and the alerts active in it, in order."""
+    return [(parse_ts(e.get("ts")), {a.get("alert") for a in parse_events(e.get("text", ""))})
+            for e in events if e.get("event") == "section" and e.get("name") == "active" and e.get("ts")]
+
+
+def gone_in_polls(snaps: list[tuple[datetime, set[str]]], alert: str, after: datetime) -> datetime | None:
+    """The first poll after `after` without the alert: an upper bound of its resolve time
+    (the polls are 10 to 20 s apart). Used when the history section has no interval."""
+    return next((ts for ts, names in snaps if ts and ts > after and alert not in names), None)
 
 
 def pending_since(polls: list[dict], alerts: list[str], not_before: datetime) -> dict[str, datetime]:
@@ -202,7 +217,8 @@ def firing_end(history: list[dict], alert: str, after: datetime) -> datetime | N
 
 
 def alert_times(alerts: list[str], polls: list[dict], seen_firing: set[str], history: list[dict],
-                not_before: datetime) -> dict[str, AlertTimes]:
+                not_before: datetime, snaps: list[tuple[datetime, set[str]]] | None = None
+                ) -> dict[str, AlertTimes]:
     since = pending_since(polls, alerts, not_before)
     out = {}
     for a in alerts:
@@ -210,6 +226,12 @@ def alert_times(alerts: list[str], polls: list[dict], seen_firing: set[str], his
         if t.pending and a in seen_firing:
             t.firing = t.pending + timedelta(seconds=FOR_SECONDS)
             t.resolved = firing_end(history, a, t.pending)
+            if t.resolved:
+                t.resolved_from = "history"
+            else:
+                # The history section is cut to a byte budget and may miss the alert.
+                t.resolved = gone_in_polls(snaps or [], a, t.firing)
+                t.resolved_from = "polls" if t.resolved else None
         out[a] = t
     return out
 
@@ -325,11 +347,34 @@ def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, n
     evidence_dir = results / "evidence" / run_id
     redact.main([str(rec.raw), "--out", str(evidence_dir)])
     result = build_result(run_id, drill, expected, evidence_dir, start)
-    result["detected"] = fired
-    result["resolved_in_time"] = gone
     (results / f"{run_id}.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
     log(f"results/{run_id}.json written")
     return result
+
+
+def rebuild(root: Path = ROOT, runs: list[str] | None = None) -> list[dict]:
+    """Redact results/raw/<run> again (with today's RL_REDACT_LITERALS) and recompute
+    results/<run>.json from the evidence. Needs no AWS access."""
+    results = root / "results"
+    names = runs or sorted(p.stem for p in results.glob("*.json"))
+    out = []
+    for run_id in names:
+        drill = next((d for d in DRILLS if re.fullmatch(rf"\d{{4}}-\d\d-\d\d-{d}-\d+", run_id)), None)
+        if drill is None:
+            raise DrillError(f"{run_id}: not a run name (<date>-<drill>-<n>)")
+        evidence = results / "evidence" / run_id
+        raw = results / "raw" / run_id
+        if raw.is_dir():
+            redact.main([str(raw), "--out", str(evidence)])
+        elif not evidence.is_dir():
+            raise DrillError(f"{run_id}: neither results/raw nor results/evidence exists")
+        expected = json.loads((root / "drills" / drill / "expected.json").read_text(encoding="utf-8"))
+        result = build_result(run_id, drill, expected, evidence, None)
+        (results / f"{run_id}.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8",
+                                                newline="\n")
+        log(f"results/{run_id}.json rebuilt: {json.dumps(result['within_max'])}")
+        out.append(result)
+    return out
 
 
 def read_events(path: Path) -> list[dict]:
@@ -342,16 +387,22 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
         return [e for f in sorted(evidence.glob(f"*{suffix}.jsonl")) for e in read_events(f)]
 
     inj, cln, ver = ev("-inject"), ev("-cleanup"), ev("-verify")
-    polls = section_lines(read_events(evidence / "poll-firing.jsonl"), "active")
-    polls_after = section_lines(read_events(evidence / "poll-resolved.jsonl"), "active")
+    firing_events = read_events(evidence / "poll-firing.jsonl")
+    resolved_events = read_events(evidence / "poll-resolved.jsonl")
+    polls = section_lines(firing_events, "active")
+    polls_after = section_lines(resolved_events, "active")
     seen = {a["alert"] for a in polls if a.get("state") == "firing"}
     history = section_lines(ev("-after-alerts"), "history")
+    snaps = snapshots(firing_events) + snapshots(resolved_events)
+    last = snapshots(resolved_events)[-1:]
 
+    if start is None:
+        start = parse_ts((first(inj, "inject_start") or first(inj, "injected") or {}).get("ts"))
     t_inject = parse_ts((first(inj, "injected") or {}).get("ts"))
     mitigated = first(cln, "mitigated") or first(cln, "cleaned") or {}
     t_mitigated = parse_ts(mitigated.get("ts"))
     not_before = (start or t_inject or datetime.min.replace(tzinfo=UTC)) - timedelta(seconds=FOR_SECONDS)
-    times = alert_times(expected["alerts"], polls + polls_after, seen, history, not_before)
+    times = alert_times(expected["alerts"], polls + polls_after, seen, history, not_before, snaps)
 
     per_alert = {}
     ok_detect = ok_resolve = True
@@ -365,7 +416,7 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
             "mitigated_to_resolved": seconds(t_mitigated, t.resolved),
         }
         per_alert[a] = {"pending": iso(t.pending), "firing": iso(t.firing), "resolved": iso(t.resolved),
-                        "seconds": s}
+                        "resolved_from": t.resolved_from, "seconds": s}
         if s["inject_to_firing"] is None or s["inject_to_firing"] > expected["detection_seconds"]["max"]:
             ok_detect = False
         to_resolved = seconds(resolve_start, t.resolved)
@@ -385,6 +436,8 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
         "expected": {k: expected[k] for k in ("detect_from", "detection_seconds", "resolve_seconds")}
         | {"resolve_from": expected.get("resolve_from", "mitigated")},
         "within_max": {"detection": ok_detect, "resolve": ok_resolve},
+        "detected": set(expected["alerts"]) <= seen,
+        "resolved_in_time": bool(last) and not (last[0][1] & set(expected["alerts"])),
         "health_after_cleanup": health.get("ok") == "true",
         "leftovers_after_cleanup": health.get("leftovers"),
         "evidence": f"results/evidence/{run_id}/",
@@ -407,7 +460,16 @@ def main(argv: list[str] | None = None, aws: Aws | None = None) -> int:
     e.add_argument("evidence_profile", metavar="profile", choices=PROFILES)
     e.add_argument("--pod", default="none")
     sub.add_parser("check-denied", help="AWS-RunShellScript must be denied for this profile")
+    b = sub.add_parser("rebuild", help="redact raw output again and recompute results (no AWS)")
+    b.add_argument("runs", nargs="*", help="run names (default: every results/*.json)")
     args = ap.parse_args(argv)
+    if args.cmd == "rebuild":
+        try:
+            rebuild(runs=args.runs)
+            return 0
+        except DrillError as err:
+            log(f"error: {err}")
+            return 2
     aws = aws or Aws(args.profile, args.region)
     try:
         if args.cmd == "run":
