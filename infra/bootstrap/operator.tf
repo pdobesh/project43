@@ -15,7 +15,7 @@ resource "aws_ssm_document" "drill" {
       Drill = {
         type          = "String"
         description   = "The drill."
-        allowedValues = ["disk-full", "oom-kill", "bad-release"]
+        allowedValues = ["disk-full", "oom-kill", "bad-release", "disk-full-visible", "health-check-fail"]
       }
       Step = {
         type          = "String"

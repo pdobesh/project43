@@ -68,6 +68,29 @@ DISK_IMG=/var/lib/rl-drill.img
 DISK_MNT=/var/lib/rl-drill
 DISK_UNIT=rl-drill-holder
 OOM_POD=rl-oom-injector
+# The file of the disk-full-visible drill, and the app's drill flag file (HEALTH_FAIL_FILE in
+# app/service/main.py) that the health-check-fail drill creates inside an app container.
+DISK_FILE="$DISK_MNT/data-export.tmp"
+HEALTH_FLAG=/tmp/health-fail
+
+# The app pods, by name.
+app_pods() {
+  kube -n app get pods -l app.kubernetes.io/name=app -o jsonpath='{.items[*].metadata.name}'
+}
+
+# health_flag <pod> set|clear|test: the drill flag inside the app container (the image has
+# python and no shell). Exit 0 when the flag is as asked: set -> present, test -> present,
+# clear -> absent.
+health_flag() {
+  kube -n app exec "$1" -c app -- /usr/bin/python -c '
+import pathlib, sys
+flag, action = pathlib.Path(sys.argv[1]), sys.argv[2]
+if action == "set":
+    flag.touch()
+elif action == "clear":
+    flag.unlink(missing_ok=True)
+sys.exit(0 if flag.exists() == (action != "clear") else 1)' "$HEALTH_FLAG" "$2"
+}
 
 # The app Service's target port in git (deploy/app/service.yaml).
 SERVICE_TARGET_PORT=http
