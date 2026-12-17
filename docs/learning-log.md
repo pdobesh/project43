@@ -2,6 +2,21 @@
 
 Newest entry first. Each entry: what happened, why, what changed.
 
+## 2026-12-17: Dependabot's base-image pull request could not pass the required checks
+
+**What happened.** Dependabot's pull request for the `app/Dockerfile` base images stayed
+open for two days with `flux` and `verify-digest` red, although the change was two
+digests.
+
+**Why.** A Dependabot run gets a read-only token without access to packages and no
+secrets. `gh attestation verify` and the kind test that pulls the app image from GHCR
+fail with "token was denied access", whatever the change is. With both checks required,
+no Dependabot pull request that touches the app can be merged as it is.
+
+**What changed.** The same two-line change went through an own branch, where the checks
+run with the normal token. Dependabot closes its pull request once `main` has the
+digests. Dependabot bumps of the app's base images are applied this way from now on.
+
 ## 2026-12-16: A drill result said "not resolved" because the evidence was cut
 
 **What happened.** After Phase 7, `bad-release-1` reported `"resolve": false`, with no
