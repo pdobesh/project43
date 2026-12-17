@@ -5,6 +5,7 @@
 # root filesystem only loses the 1 GiB image.
 # shellcheck source=node/lib.sh
 . "${RL_HERE:?run through node/drill.sh}/lib.sh"
+DISK_FILE="$DISK_MNT/data-export.tmp"
 
 if mountpoint -q "$DISK_MNT" || [[ -e "$DISK_IMG" ]] || systemctl is-active --quiet "$DISK_UNIT"; then
   emit error reason "already injected: run cleanup first"
