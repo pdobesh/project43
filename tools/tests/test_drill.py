@@ -371,3 +371,73 @@ def test_every_poll_records_how_long_it_took(tmp_path):
     drill.wait_alerts(FakeAws(alerts_seq=seq), "i", rec, "p", [A], True, 100, clock=lambda: next(ticks) * 10)
     m = json.loads((tmp_path / "r" / "p.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert m["seconds"] == 70.0
+
+
+def test_hold_waits_after_the_alerts_fire_and_is_recorded(tmp_path):
+    copy_expected(tmp_path)
+    aws = FakeAws()
+    calls = []
+
+    def hold(max_seconds):
+        # Cleanup has not run yet, and the alerts have fired.
+        calls.append((max_seconds, [c for c in aws.calls if c[:1] == ("drill",)]))
+        return 95.04
+
+    result = drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0, hold=hold)
+    assert calls == [(drill.HOLD_MAX_SECONDS, [("drill", "disk-full", "inject")])]
+    assert result["held_seconds"] == 95.0
+    # The hold is part of firing -> mitigated: that interval is now a person's response time.
+    assert result["within_max"] == {"detection": True, "resolve": True}
+
+
+def test_no_hold_means_no_held_seconds(tmp_path):
+    copy_expected(tmp_path)
+    assert drill.run_drill(FakeAws(), "disk-full", root=tmp_path, now=lambda: T0)["held_seconds"] is None
+
+
+def test_hold_is_skipped_when_the_alerts_never_fired(tmp_path):
+    copy_expected(tmp_path)
+    seq = [alerts_out(-10, [WATCHDOG])] + [alerts_out(30 + i, [WATCHDOG]) for i in range(60)]
+    seq += [alerts_out(900, [WATCHDOG], [])] * 3
+    called = []
+    aws = FakeAws(alerts_seq=seq)
+    clock = iter(range(0, 100_000, 100))
+    orig = drill.wait_alerts
+    drill.wait_alerts = lambda *a, **k: orig(*a, **{**k, "clock": lambda: next(clock)})
+    try:
+        drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0, hold=lambda m: called.append(m) or 1.0)
+    finally:
+        drill.wait_alerts = orig
+    assert called == []
+
+
+def test_owner_hold_does_not_hold_on_a_stream_it_cannot_select():
+    import io
+    assert drill.owner_hold(5, stdin=io.StringIO("\n")) == 0.0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="select works on pipes only on POSIX")
+def test_owner_hold_continues_on_enter_and_on_the_maximum():
+    import os
+    r, w = os.pipe()
+    with os.fdopen(r) as rf:
+        os.write(w, b"\n")
+        assert drill.owner_hold(5, stdin=rf) < 1
+        assert drill.owner_hold(0.2, stdin=rf) >= 0.2
+    os.close(w)
+
+
+def test_ctrl_c_during_the_hold_means_clean_up(monkeypatch=None):
+    """The fault must not stay in place because the owner pressed Ctrl-C."""
+    import select
+
+    real = select.select
+
+    def interrupted(*a, **k):
+        raise KeyboardInterrupt
+
+    select.select = interrupted
+    try:
+        assert drill.owner_hold(5, stdin=object()) >= 0
+    finally:
+        select.select = real

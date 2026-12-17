@@ -461,6 +461,23 @@ without `Watchdog`, firing first, and `drill.py rebuild` recomputes results from
 `results/raw` without AWS. The runs were one automated loop, so the runbooks were not
 followed by hand (action items in the postmortems).
 
+### Phase 7b — second node session (owner)
+
+What the first session left open (postmortems 0001–0003, action items):
+
+1. Follow each runbook by hand while its alert fires: `drill.py run <drill> --hold` in
+   one WSL tab, a Session Manager shell on the node in another. Note in the postmortem,
+   per step, what worked as written and what was unclear; fix the runbook in the same PR.
+2. `bad-release` twice more (without `--hold`), for a spread.
+3. A closing idle check: after the last drill, only `Watchdog` active (5 minutes at most;
+   say what a short window misses). `KubePodCrashLooping` may still be pending after
+   `oom-kill`: run `bad-release` last and the idle check after it, or wait for it.
+
+Order and time (about 1 hour): start (5 min) → idle check (5) → `disk-full --hold` (6) →
+`oom-kill --hold` (6) → `bad-release --hold` (8) → `bad-release` ×2 (8) → idle check (5)
+→ `rebuild`, stop. Then: fill the "Diagnosis with the runbook" sections, the new runs in
+the table, tick the last acceptance box.
+
 ## 4. GitHub Actions
 
 | Workflow | Change |
