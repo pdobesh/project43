@@ -179,6 +179,45 @@ def test_run_waits_until_the_alert_history_is_quiet(tmp_path):
     assert "AppHighErrorRate" not in before
 
 
+def test_run_collects_node_evidence_while_the_fault_is_in_place(tmp_path):
+    copy_expected(tmp_path)
+    aws = FakeAws()
+    result = drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0)
+    calls = [c for c in aws.calls if c[0] == "evidence" and c[1] != "alerts"] \
+        + [c for c in aws.calls if c[0] == "drill"]
+    order = [c[1] if c[0] == "evidence" else c[2] for c in aws.calls if c in calls]
+    assert order.index("node") < order.index("cleanup")        # before the fault is removed
+    assert "pod" not in order                                    # disk-full names no pod
+    names = [f.name for f in (tmp_path / "results" / "evidence" / result["run"]).iterdir()]
+    assert any(n.endswith("during-node.jsonl") for n in names)
+    assert not any(n.endswith("during-pod.jsonl") for n in names)
+
+
+def test_run_collects_pod_evidence_when_the_inject_names_a_pod(tmp_path):
+    copy_expected(tmp_path, "oom-kill")
+
+    class PodAws(FakeAws):
+        def drill(self, instance, name, step):
+            inv = super().drill(instance, name, step)
+            if step == "inject":
+                return drill.Invocation(inv.status, inv.code, inv.stdout.replace(
+                    '"avail_pct": "3"', '"avail_pct": "3", "target": "app-7d9f-abcde"'))
+            return inv
+
+        def evidence(self, instance, profile, pod="none"):
+            if profile == "pod":
+                self.calls.append(("pod-name", pod))
+            return super().evidence(instance, profile, pod)
+
+    aws = PodAws()
+    # oom-kill waits for AppPodRestarting: reuse the disk-full alert script with that name
+    aws.alerts_seq = [s.replace("DrillFilesystemAlmostFull", "AppPodRestarting") for s in aws.alerts_seq]
+    result = drill.run_drill(aws, "oom-kill", root=tmp_path, now=lambda: T0)
+    assert ("pod-name", "app-7d9f-abcde") in aws.calls
+    names = [f.name for f in (tmp_path / "results" / "evidence" / result["run"]).iterdir()]
+    assert any(n.endswith("during-pod.jsonl") for n in names)
+
+
 def test_run_stops_when_a_poll_of_the_wait_fails(tmp_path):
     copy_expected(tmp_path)
     aws = FakeAws(alerts_seq=[alerts_out(-10, [])])
