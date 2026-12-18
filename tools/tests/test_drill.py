@@ -463,3 +463,41 @@ def test_owner_hold_ignores_enter_typed_before_it_started():
     finally:
         os.close(master)
         os.close(slave)
+
+
+def test_result_lists_no_other_alerts_on_a_quiet_node(tmp_path):
+    copy_expected(tmp_path)
+    result = drill.run_drill(FakeAws(), "disk-full", root=tmp_path, now=lambda: T0)
+    assert result["other_alerts_before"] == []
+
+
+def test_other_alerts_are_unknown_without_the_before_alerts_evidence(tmp_path):
+    copy_expected(tmp_path)
+    drill.run_drill(FakeAws(), "disk-full", root=tmp_path, now=lambda: T0)
+    run = "2026-12-17-disk-full-1"
+    for where in ("raw", "evidence"):
+        for f in (tmp_path / "results" / where / run).glob("*before-alerts*"):
+            f.unlink()
+    [again] = drill.rebuild(root=tmp_path)
+    assert again["other_alerts_before"] is None
+
+
+def test_alert_of_another_drill_is_recorded_and_the_run_goes_on(tmp_path, capsys):
+    """bad-release-2 began while AppPodRestarting (another drill) was firing."""
+    copy_expected(tmp_path)
+    other = {"alert": "AppPodRestarting", "state": "firing", "since": ts(-100),
+             "on": "namespace=app,pod=app-1"}
+    seq = [alerts_out(-10, [WATCHDOG, other])] + FakeAws().alerts_seq[1:]
+    result = drill.run_drill(FakeAws(alerts_seq=seq), "disk-full", root=tmp_path, now=lambda: T0)
+    assert result["other_alerts_before"] == ["AppPodRestarting"]
+    assert result["within_max"] == {"detection": True, "resolve": True}
+    assert "AppPodRestarting" in capsys.readouterr().out
+    written = json.loads((tmp_path / "results" / "2026-12-17-disk-full-1.json").read_text())
+    assert written["other_alerts_before"] == ["AppPodRestarting"]
+
+
+def test_other_alerts_ignore_watchdog_and_the_expected_alerts():
+    events = [json.loads(row) for row in alerts_out(
+        0, [WATCHDOG, firing(0), {"alert": "KubePodCrashLooping", "state": "pending",
+                                  "since": ts(0), "on": ""}]).splitlines()]
+    assert drill.other_alerts(events, [A]) == ["KubePodCrashLooping"]

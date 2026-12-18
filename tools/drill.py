@@ -182,6 +182,13 @@ def active(events: list[dict]) -> list[dict]:
     return section_lines(events, "active")
 
 
+def other_alerts(events: list[dict], expected: list[str]) -> list[str]:
+    """Alerts active in these events that the drill does not expect (Watchdog is always on).
+    Another drill or a real fault left them; they can overlap the run's evidence."""
+    return sorted({a["alert"] for a in active(events) if a.get("alert")
+                   and a["alert"] != "Watchdog" and a["alert"] not in expected})
+
+
 @dataclass
 class AlertTimes:
     pending: datetime | None = None
@@ -368,6 +375,10 @@ def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, n
     busy = sorted({a["alert"] for a in active(before.events) if a.get("alert") in alerts})
     if busy:
         raise DrillError(f"already active: {', '.join(busy)}; wait until it resolves")
+    other = other_alerts(before.events, alerts)
+    if other:
+        log(f"warning: alerts of something else are active: {', '.join(other)}; "
+            "the run goes on and records them (other_alerts_before)")
 
     log(f"{drill} inject")
     inj = aws.drill(inst, drill, "inject")
@@ -446,6 +457,7 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
         return [e for f in sorted(evidence.glob(f"*{suffix}.jsonl")) for e in read_events(f)]
 
     inj, cln, ver = ev("-inject"), ev("-cleanup"), ev("-verify")
+    before_alerts = ev("-before-alerts")
     firing_events = read_events(evidence / "poll-firing.jsonl")
     resolved_events = read_events(evidence / "poll-resolved.jsonl")
     polls = section_lines(firing_events, "active")
@@ -506,6 +518,9 @@ def build_result(run_id: str, drill: str, expected: dict, evidence: Path, start:
         "detected": set(expected["alerts"]) <= seen,
         "resolved_in_time": bool(last) and not (last[0][1] & set(expected["alerts"])),
         "held_seconds": (read_events(evidence / "hold.jsonl") or [{}])[0].get("seconds"),
+        # None: the run has no before-alerts evidence (an older run), so it is not known.
+        "other_alerts_before": (other_alerts(before_alerts, expected["alerts"])
+                                if before_alerts else None),
         "health_after_cleanup": health.get("ok") == "true",
         "leftovers_after_cleanup": health.get("leftovers"),
         "evidence": f"results/evidence/{run_id}/",

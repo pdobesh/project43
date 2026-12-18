@@ -321,7 +321,14 @@ by hand in a second Session Manager shell (runbooks/README.md, "Getting to the c
 Enter, or 8 minutes, continues with cleanup. The wait is recorded as `held_seconds` and is
 part of firing → mitigated, which then is a person's response time. The maxima are not
 affected. For `oom-kill` the alert resolves by itself about 3 minutes after the kill, so
-there are only about 1.5 minutes in which to diagnose.
+there are only about 1.5 minutes in which to diagnose. A `held_seconds` of 480 is the
+timeout: nobody pressed Enter, so it says nothing about a response time. Input typed
+before the hold starts is discarded, so an early Enter does not end it.
+
+Before the inject the tool stops if one of the drill's own alerts is already active. Any
+other alert (not `Watchdog`) does not stop it: the tool logs a warning and records the
+names in `other_alerts_before` of the result, so a run that began next to another drill's
+alert can be told apart. Do not run two drills on the node at once.
 
 Phase 7 in one go (about 40 minutes of drills; each run waits until its alerts resolve,
 so the next one starts clean, and the loop stops at the first failed run):

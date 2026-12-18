@@ -146,5 +146,5 @@ left suspended.
 | Run the pull-request path once (`broken.patch`) and record how CI stopped it | drill, docs | |
 | Follow both runbooks by hand in one run while the alerts fire (done in run 2) | runbook | this PR |
 | Find why a poll takes up to 77 s (time the SSM call and the node command separately) | tool | |
-| Record or refuse a run when an alert that is not the drill's own is already firing | tool | |
+| Record a run when an alert that is not the drill's own is already firing (`other_alerts_before`, with a warning; the run goes on) | tool | this PR |
 | Add a Flux suspend check (`.spec.suspend` of Kustomization `app`) to the app-high-error-rate runbook, and test it on the node | runbook | |
