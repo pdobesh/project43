@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
@@ -37,6 +37,13 @@ from prometheus_client import (
 log = logging.getLogger("service")
 
 KNOWN_PATHS = ("/health", "/metrics", "/work", "/debug/alloc")
+_TARGET_SAFE = "/?&=%+,;:@~-._!$'()*"  # the rest of a request target is percent-encoded in the log
+
+
+def _quoted(value: str, limit: int) -> str:
+    """Printable ASCII only; backslash and double quote escaped; cut at `limit` characters first."""
+    return value[:limit].encode("unicode_escape").decode("ascii").replace('"', '\\"')
+
 MAX_WORK_MS = 5_000
 MAX_ALLOC_MB = 4_096  # per request and in total
 MAX_BUSY = 64  # concurrent /work and /debug/alloc requests; probes are never limited
@@ -104,8 +111,28 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- plumbing ----------------------------------------------------------
 
-    def log_message(self, fmt: str, *args) -> None:  # route access log to logging
+    def log_message(self, fmt: str, *args) -> None:  # route other server messages to logging
         log.debug("%s %s", self.address_string(), fmt % args)
+
+    def log_request(self, code="-", size="-") -> None:
+        """One access line per request:
+        "GET /work?ms=1 HTTP/1.1" 200 - "<User-Agent>" rid="<X-Request-Id>"
+        Every value is printable ASCII, backslash and double quote escaped, and cut, so one request
+        cannot add a line or break the quoting. The line has no client address. Probes and scrapes
+        (/health, /metrics) are written at DEBUG, or they would fill the log. It exists so the fault
+        drills of project49 can see which request fields reach the log (decision P4)."""
+        headers = getattr(self, "headers", None)
+        target = quote(getattr(self, "path", "") or "", safe=_TARGET_SAFE)[:300]
+        method = quote(getattr(self, "command", None) or "-", safe="")
+        version = quote(getattr(self, "request_version", "") or "-", safe="./")
+        status = str(int(code)) if isinstance(code, int) and 100 <= int(code) <= 999 else "000"
+        agent = _quoted(headers.get("User-Agent", "-") if headers else "-", 200)
+        rid = headers.get("X-Request-Id") if headers else None
+        line = f'"{method} {target} {version}" {status} - "{agent}"'
+        if rid is not None:
+            line += f' rid="{_quoted(rid, 100)}"'
+        noisy = target.split("?", 1)[0].rstrip("/") in ("/health", "/metrics")
+        log.log(logging.DEBUG if noisy else logging.INFO, "%s", line)
 
     def _send(self, code: int, body: bytes, content_type: str) -> None:
         self.send_response(code)
