@@ -1,0 +1,5 @@
+{"ts":"2026-12-17T19:43:51.303Z","event":"start","drill":"oom-kill","step":"inject"}
+{"ts":"2026-12-17T19:43:51.579Z","event":"inject_start","drill":"oom-kill","target":"app-5d57644f56-hn5lk","restarts_before":"0"}
+{"ts":"2026-12-17T19:43:54.183Z","event":"injected","drill":"oom-kill","target":"app-5d57644f56-hn5lk","reason":"OOMKilled","exit_code":"137","killed_at":"2026-12-17T19:43:53Z","restarts_before":"0","restarts_after":"1"}
+{"ts":"2026-12-17T19:43:54.280Z","event":"section","name":"injector-log","rc":"0","text":"\n2 200 {\"allocated_mb\": 32, \"held_mb\": 64}\n\n3 200 {\"allocated_mb\": 32, \"held_mb\": 96}\n\n4 connection lost: RemoteDisconnected"}
+{"ts":"2026-12-17T19:43:54.285Z","event":"end","drill":"oom-kill","step":"inject","rc":"0"}

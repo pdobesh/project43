@@ -34,19 +34,30 @@ Commands run on the node; see [Getting to the cluster](README.md#getting-to-the-
    ```
 
    `df` showing much more used than `du` means the space is held by files that were
-   deleted but are still open.
+   deleted but are still open. In the hand-followed run `df` showed 96 % used and `du`
+   showed 20 KB.
 
 2. Which process holds deleted files open?
 
    ```bash
-   sudo lsof +L1 /var/lib/rl-drill
+   sudo lsof -nP -a +L1 /var/lib/rl-drill
    ```
 
-3. Is the drill's unit running?
+   Without `-a`, `lsof` ORs its filters and lists every deleted-but-open file on the
+   node, such as `memfd` entries of `dbus-broker`. Those are not the problem. Look for the
+   entry whose path is under `/var/lib/rl-drill` and whose size is close to what `df`
+   shows (here 963 MB, held by a `sleep` process).
+
+3. Which unit owns that process?
 
    ```bash
-   systemctl status rl-drill-holder --no-pager
+   sudo systemctl status rl-drill-holder --no-pager
    ```
+
+   Use `sudo`: without it the journal part is cut with "some journal files were not
+   opened due to insufficient permissions". In this drill the unit is transient: after
+   `systemctl stop` it is gone and `status` answers "could not be found", which is the
+   expected end state, not an error.
 
 ## Mitigate
 

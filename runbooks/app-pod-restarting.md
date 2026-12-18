@@ -49,6 +49,10 @@ Commands run on the node; see [Getting to the cluster](README.md#getting-to-the-
    k -n app get events --sort-by=.lastTimestamp | tail -20
    ```
 
+   After an OOM kill the previous log holds only the start-up line: the kernel kills the
+   process without a chance to log, so step 1's `reason: OOMKilled` is the evidence, not
+   the log. Pick `<pod>` from `k -n app get pods`: the one with the higher `RESTARTS`.
+
 4. Is something unusual running in the namespace, such as a one-off pod?
 
    ```bash

@@ -2,6 +2,7 @@ import importlib.util
 import json
 import re
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -441,3 +442,24 @@ def test_ctrl_c_during_the_hold_means_clean_up(monkeypatch=None):
         assert drill.owner_hold(5, stdin=object()) >= 0
     finally:
         select.select = real
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a pseudo-terminal")
+def test_owner_hold_ignores_enter_typed_before_it_started():
+    """An Enter pressed while the drill waited for the alerts (oom-kill-4 held 0 s) is dropped."""
+    import os
+    import pty
+
+    master, slave = pty.openpty()
+    try:
+        with os.fdopen(slave, "r", closefd=False) as tty:
+            os.write(master, b"\n")  # typed ahead
+            time.sleep(0.1)
+            assert drill.owner_hold(0.3, stdin=tty) >= 0.3
+            import threading
+
+            threading.Timer(0.3, os.write, (master, b"\n")).start()  # typed during the hold
+            assert drill.owner_hold(5, stdin=tty) < 2
+    finally:
+        os.close(master)
+        os.close(slave)

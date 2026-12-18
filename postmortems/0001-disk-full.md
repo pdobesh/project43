@@ -30,6 +30,11 @@ node-exporter scrape often enough, and every alert went pending at the same seco
 minute (`hh:mm:51`), the rule group's evaluation tick. The time to detect is mostly
 "wait for the next evaluation after the next scrape" plus the 60-second `for`.
 
+Run 4 (second node session, outside the table above): injected → firing 75.2 s, mitigated
+→ resolved 23.1 s, both inside the maxima. The resolve time is longer than runs 1 to 3
+(9 to 13 s), a single value, with no cause found. A neighbouring drill ran on the same
+node later in the day (`disk-full-visible-1`, owner's run), but not during run 4.
+
 Other alerts during the runs: the chart's `NodeFilesystemAlmostOutOfSpace` went pending in
 all three runs and never fired (its `for` is longer than the time the disk stayed full).
 That is expected: it watches every filesystem, ours included.
@@ -55,10 +60,20 @@ summary points at the drill runbook. Nothing fired in the minutes before the inj
 
 ## Diagnosis with the runbook
 
-Not done by hand in this session: Phase 7 ran the three runs in one automated loop to keep
-the node's time short (PLAN.md). The runbook's commands are the ones `evidence node` runs,
-and that profile returned the full filesystem in the Phase 4 check. Following the runbook
-by hand while the alert fires is an open action item.
+Runs 1 to 3 were an automated loop (PLAN.md, Phase 7). In the second node session,
+run 4 (`results/2026-12-17-disk-full-4.json`, `--hold`) was followed by hand in a Session
+Manager shell on the node, while the alert fired:
+
+| Step | What happened |
+|---|---|
+| 1. `df` against `du` | `df` 96 % used, `du` 20 KB: matches the runbook's reading ("deleted but still open"). |
+| 2. `lsof +L1` | Showed the deleted `/var/lib/rl-drill/fill` (963 MB, held by a `sleep` process), but also unrelated deleted files such as `dbus-broker`'s `memfd`. Without `-a` the mount path is ORed with `+L1`, not ANDed. |
+| 3. `systemctl status rl-drill-holder` | Worked, but warned "some journal files were not opened due to insufficient permissions": it needs `sudo`. |
+
+All three commands led to the right cause. The hold ended at its 480-second maximum, so `held_seconds` (480.1) is the
+timeout, not a response time. Run 4 therefore says nothing about how fast the owner
+reacts. The runbook now uses `lsof -nP -a +L1`, `sudo systemctl`, and notes that the unit
+is transient (it disappears after `stop`).
 
 ## Mitigation and recovery
 
@@ -82,5 +97,5 @@ leftover unit, mount or image.
 
 | Action | Type (runbook, alert, drill, tool, docs) | Pull request |
 |---|---|---|
-| Follow the runbook by hand in one run while the alert fires, and note what is unclear | runbook | |
+| Follow the runbook by hand in one run while the alert fires, and note what is unclear (done in run 4: `lsof -a`, `sudo`, transient unit) | runbook | this PR |
 | Decide whether the chart's filesystem rules should ignore `/var/lib/rl-drill` | alert | |

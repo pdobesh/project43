@@ -356,10 +356,10 @@ Seconds: median (min–max). Generated from `results/*.json`; do not edit by han
 
 | Drill | Alert | Runs | Inject → firing | Firing → mitigated | Mitigated → resolved | Within max | Healthy after |
 |---|---|---|---|---|---|---|---|
-| bad-release | `AppHighErrorRate` | 1 | 108 (108–108) | 91 (91–91) | 54 (54–54) | 1/1 | 1/1 |
-| bad-release | `TargetDown` | 1 | 108 (108–108) | 91 (91–91) | 104 (104–104) | 1/1 | 1/1 |
-| disk-full | `DrillFilesystemAlmostFull` | 3 | 89 (84–92) | 18 (9–18) | 11 (9–13) | 3/3 | 3/3 |
-| oom-kill | `AppPodRestarting` | 3 | 89 (84–109) | 18 (11–27) | 71 (60–76) | 3/3 | 3/3 |
+| bad-release | `AppHighErrorRate` | 4 | 93 (86–108) | 99 (14–512) | 46 (37–54) | 4/4 | 4/4 |
+| bad-release | `TargetDown` | 4 | 86 (69–108) | 114 (14–512) | 76 (67–104) | 4/4 | 4/4 |
+| disk-full | `DrillFilesystemAlmostFull` | 4 | 86 (75–92) | 18 (9–509) | 12 (9–23) | 4/4 | 4/4 |
+| oom-kill | `AppPodRestarting` | 4 | 89 (84–109) | 22 (11–29) | 66 (57–76) | 4/4 | 4/4 |
 <!-- results:end -->
 
 ## Deploying a new image (owner)

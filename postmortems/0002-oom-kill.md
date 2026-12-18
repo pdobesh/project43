@@ -72,9 +72,25 @@ minutes between kills was enough.
 
 ## Diagnosis with the runbook
 
-Not done by hand in this session (one automated loop, PLAN.md). The `evidence pod`
-profile, which runs the runbook's `get pod` and last-state commands, worked in the
-Phase 4 check. Following the runbook by hand is an open action item.
+Runs 1 to 3 were an automated loop (PLAN.md). Run 4 of the second node session
+(`results/2026-12-17-oom-kill-4.json`, started with `--hold`) was followed by hand in a
+Session Manager shell:
+
+- `get pods -o wide`, seconds after the kill: the app pod showed `RESTARTS 1 (39s ago)`,
+  and a pod `rl-oom-injector` with status `Completed` was listed, the "one-off pod" of
+  the runbook's step 4.
+- `lastState.terminated` of that pod: `reason: OOMKilled`, `exitCode: 137`, `finishedAt`
+  19:43:53, the same second as `killed_at`. This was read after cleanup, which is fine:
+  the container's last state stays until the next restart.
+- `logs --previous`: only the start-up line (`service listening on :8080`). An OOM kill
+  leaves no log line, so the log does not explain it. The runbook now says so.
+
+Run 4 also hit a tool bug: `held_seconds` is 0.0, because an Enter pressed while the tool
+waited for the alert stayed in the terminal's input and ended the hold at once, before the
+alert had fired. The tool now discards input typed before the hold starts (a test uses a
+pseudo-terminal). The hand-followed diagnosis above was not affected: the fault itself is
+a one-shot kill, and the alert fired 91.2 s after it (maximum 180), resolved 177.0 s after
+it (maximum 300).
 
 ## Mitigation and recovery
 
@@ -100,5 +116,6 @@ The alert resolved when the restart left the 3-minute window, as the hypothesis 
 | Action | Type (runbook, alert, drill, tool, docs) | Pull request |
 |---|---|---|
 | Measure oom-kill detection from `killed_at` (`detect_from: killed`) | drill, tool | tool-followups |
-| Follow the runbook by hand in one run while the alert fires | runbook | |
+| Follow the runbook by hand in one run while the alert fires (done in run 4; step 2, memory, was not run) | runbook | this PR |
+| Discard input typed before the hold starts (`held_seconds` was 0 in run 4) | tool | this PR |
 | Wait until `KubePodCrashLooping` has resolved before the next drill, or note it in the run | drill | |

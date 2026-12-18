@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "run": "2026-12-17-bad-release-3",
+  "drill": "bad-release",
+  "t_inject": "2026-12-17T20:30:57.749Z",
+  "killed_at": null,
+  "t_mitigated": "2026-12-17T20:32:37.695Z",
+  "mitigated_by": "mitigated",
+  "alerts": {
+    "AppHighErrorRate": {
+      "pending": "2026-12-17T20:31:24.167Z",
+      "firing": "2026-12-17T20:32:24.167Z",
+      "resolved": "2026-12-17T20:33:15.000Z",
+      "resolved_from": "history",
+      "seconds": {
+        "inject_to_firing": 86.4,
+        "firing_to_mitigated": 13.5,
+        "mitigated_to_resolved": 37.3
+      },
+      "checked": {
+        "to_firing": 86.4,
+        "to_resolved": 37.3
+      }
+    },
+    "TargetDown": {
+      "pending": "2026-12-17T20:31:24.167Z",
+      "firing": "2026-12-17T20:32:24.167Z",
+      "resolved": "2026-12-17T20:33:45.000Z",
+      "resolved_from": "history",
+      "seconds": {
+        "inject_to_firing": 86.4,
+        "firing_to_mitigated": 13.5,
+        "mitigated_to_resolved": 67.3
+      },
+      "checked": {
+        "to_firing": 86.4,
+        "to_resolved": 67.3
+      }
+    }
+  },
+  "expected": {
+    "detection_seconds": {
+      "expected": 135,
+      "max": 210
+    },
+    "resolve_seconds": {
+      "expected": 90,
+      "max": 150
+    },
+    "detect_from": "injected",
+    "resolve_from": "mitigated"
+  },
+  "within_max": {
+    "detection": true,
+    "resolve": true
+  },
+  "detected": true,
+  "resolved_in_time": true,
+  "held_seconds": null,
+  "health_after_cleanup": true,
+  "leftovers_after_cleanup": "none",
+  "evidence": "results/evidence/2026-12-17-bad-release-3/"
+}

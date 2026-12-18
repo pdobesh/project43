@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "run": "2026-12-17-oom-kill-4",
+  "drill": "oom-kill",
+  "t_inject": "2026-12-17T19:43:54.183Z",
+  "killed_at": "2026-12-17T19:43:53Z",
+  "t_mitigated": "2026-12-17T19:45:53.449Z",
+  "mitigated_by": "cleaned",
+  "alerts": {
+    "AppPodRestarting": {
+      "pending": "2026-12-17T19:44:24.167Z",
+      "firing": "2026-12-17T19:45:24.167Z",
+      "resolved": "2026-12-17T19:46:50.000Z",
+      "resolved_from": "history",
+      "seconds": {
+        "inject_to_firing": 90.0,
+        "firing_to_mitigated": 29.3,
+        "mitigated_to_resolved": 56.6
+      },
+      "checked": {
+        "to_firing": 91.2,
+        "to_resolved": 177.0
+      }
+    }
+  },
+  "expected": {
+    "detection_seconds": {
+      "expected": 105,
+      "max": 180
+    },
+    "resolve_seconds": {
+      "expected": 210,
+      "max": 300
+    },
+    "detect_from": "killed",
+    "resolve_from": "killed"
+  },
+  "within_max": {
+    "detection": true,
+    "resolve": true
+  },
+  "detected": true,
+  "resolved_in_time": true,
+  "held_seconds": 0.0,
+  "health_after_cleanup": true,
+  "leftovers_after_cleanup": "none",
+  "evidence": "results/evidence/2026-12-17-oom-kill-4/"
+}

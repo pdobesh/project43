@@ -1,0 +1,5 @@
+{"ts":"2026-12-17T16:45:12.693Z","event":"start","drill":"disk-full","step":"verify"}
+{"ts":"2026-12-17T16:45:12.700Z","event":"state","drill":"disk-full","injected":"false"}
+{"ts":"2026-12-17T16:45:12.709Z","event":"section","name":"holder","rc":"0","text":"ExecMainStartTimestamp=\nActiveState=inactive\nSubState=dead"}
+{"ts":"2026-12-17T16:45:13.328Z","event":"health","ok":"true","nodes_ready":"True","app_ready":"2/2","loadgen_ready":"1/1","flux_not_ready":"none","leftovers":"none"}
+{"ts":"2026-12-17T16:45:13.331Z","event":"end","drill":"disk-full","step":"verify","rc":"0"}

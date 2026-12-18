@@ -33,6 +33,11 @@ Commands run on the node; see [Getting to the cluster](README.md#getting-to-the-
      not running).
    - `context deadline exceeded`: the target is too slow or overloaded.
    - `server returned HTTP status`: a wrong path, or the target fails.
+   - Empty error: the target is listed but has no error text yet. In the hand-followed
+     `bad-release` run, taken in the first minute after the change, both app targets
+     showed an empty error. Read the port in `scrapeUrl` instead: here it was 8081 while
+     the container listens on 8080. The `connection refused` text above was not seen in
+     that run; run the query again after a minute to see whether it appears.
 
 2. Are the pods running and ready?
 

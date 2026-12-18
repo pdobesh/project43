@@ -312,6 +312,18 @@ def wait_alerts(aws: Aws, inst: str, rec: Recorder, name: str, alerts: list[str]
         aws.sleep(POLL_SECONDS)
 
 
+def _discard_typed_ahead(stdin) -> None:
+    """Drop what was typed into a terminal before now; nothing to do for a pipe or a file."""
+    try:
+        import termios
+
+        termios.tcflush(stdin.fileno(), termios.TCIFLUSH)
+    except (ImportError, OSError, ValueError, AttributeError):
+        pass
+    except Exception:  # termios.error: stdin is not a terminal
+        pass
+
+
 def owner_hold(max_seconds: float, stdin=None, clock=time.monotonic) -> float:
     """Leave the fault in place while the owner follows the runbook; Enter (or the maximum)
     continues with cleanup. Returns the seconds held."""
@@ -320,6 +332,7 @@ def owner_hold(max_seconds: float, stdin=None, clock=time.monotonic) -> float:
     stdin = stdin or sys.stdin
     log(f"alerts are firing. Follow the runbook now; press Enter to clean up (at most "
         f"{max_seconds / 60:.0f} minutes)")
+    _discard_typed_ahead(stdin)  # Enter pressed while the drill was waiting must not end the hold
     began = clock()
     try:
         ready, _, _ = select.select([stdin], [], [], max_seconds)

@@ -1,0 +1,4 @@
+{"ts":"2026-12-17T16:45:47.495Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T16:45:47.594Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T15:52:06.5480938Z\",\"on\":\"\"}"}
+{"ts":"2026-12-17T16:45:47.676Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"DrillFilesystemAlmostFull\",\"state\":\"firing\",\"intervals\":[[\"2026-12-17T16:36:37Z\",\"2026-12-17T16:45:27Z\"]]}\n{\"alert\":\"DrillFilesystemAlmostFull\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T16:35:37Z\",\"2026-12-17T16:36:27Z\"]]}\n{\"alert\":\"NodeFilesystemAlmostOutOfSpace\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T16:35:37Z\",\"2026-12-17T16:45:27Z\"]]}"}
+{"ts":"2026-12-17T16:45:47.679Z","event":"end","profile":"alerts"}
