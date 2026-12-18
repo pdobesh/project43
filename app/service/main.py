@@ -123,8 +123,8 @@ class Handler(BaseHTTPRequestHandler):
         drills of project49 can see which request fields reach the log (decision P4)."""
         headers = getattr(self, "headers", None)
         target = quote(getattr(self, "path", "") or "", safe=_TARGET_SAFE)[:300]
-        method = quote(getattr(self, "command", None) or "-", safe="")
-        version = quote(getattr(self, "request_version", "") or "-", safe="./")
+        method = quote(getattr(self, "command", None) or "-", safe="")[:16]
+        version = quote(getattr(self, "request_version", "") or "-", safe="./")[:16]
         status = str(int(code)) if isinstance(code, int) and 100 <= int(code) <= 999 else "000"
         agent = _quoted(headers.get("User-Agent", "-") if headers else "-", 200)
         rid = headers.get("X-Request-Id") if headers else None
