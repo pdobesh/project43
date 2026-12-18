@@ -314,7 +314,10 @@ alert fires, cleans up, verifies, waits until the alerts resolve, and takes evid
 after. Alert times come from Prometheus: pending is the alert's `activeAt`, firing is
 `activeAt` + the rule's 1 minute, resolved is the end of the firing interval in the
 `ALERTS` history. It refuses to start while an expected alert is still active (for
-`oom-kill`, about 3.5 minutes after the previous kill).
+`oom-kill`, about 3.5 minutes after the previous kill). Before the inject it also waits, up to
+17 minutes, until `Watchdog` fires (Prometheus is up; a fresh node needs a few minutes) and
+the 15-minute alert history holds no other alert, so one run never leaks into the evidence
+of the next. Runs in a loop therefore need no `sleep` between them.
 
 `--hold` leaves the fault in place once the alerts fire, so the runbook can be followed
 by hand in a second Session Manager shell (runbooks/README.md, "Getting to the cluster").

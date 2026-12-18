@@ -7,7 +7,8 @@ Usage (the owner, in WSL, with the operator profile from the bootstrap output):
     python3 tools/drill.py check-denied              # AWS-RunShellScript must be denied
 
 `run`:
- 1. evidence cluster and alerts before; stops if an expected alert is already active
+ 1. evidence cluster and alerts before; stops if an expected alert is already active, and waits
+    (up to 17 minutes) until Watchdog fires and the 15-minute alert history is empty
  2. drill <drill> inject: t_inject is the `injected` record's timestamp
  3. evidence alerts every 10 s until every expected alert fires (or a timeout)
  4. drill <drill> cleanup (t_mitigated), then verify (health after cleanup)
@@ -54,6 +55,12 @@ POLL_SECONDS = 10
 # The longest `--hold`: with the 15-minute alert history on the node, a run (detect, hold,
 # resolve) has to end within it, or the first firing interval falls out of the history.
 HOLD_MAX_SECONDS = 480
+# Before the inject the evidence has to start from a monitored, quiet cluster: Watchdog firing
+# (Prometheus is up and evaluating) and nothing else in the 15-minute alert history. On a fresh
+# node the first minutes fail the first test; a drill started right after another one fails the
+# second. Wait for both, a little longer than the history window.
+READY_POLL_SECONDS = 30
+READY_TIMEOUT_SECONDS = 17 * 60
 TERMINAL = {"Success", "Failed", "Cancelled", "TimedOut", "Cancelling", "Undeliverable", "Terminated",
             "DeliveryTimedOut", "ExecutionTimedOut"}
 
@@ -284,6 +291,35 @@ class Recorder:
             fh.write(json.dumps(marker) + "\n" + inv.stdout.rstrip("\n") + "\n")
 
 
+def not_ready(events: list[dict]) -> str | None:
+    """Why the alerts evidence is not a clean start, or None when it is."""
+    if not any(a.get("alert") == "Watchdog" for a in active(events)):
+        return "Watchdog is not firing (monitoring is not up yet)"
+    recent = sorted({h["alert"] for h in section_lines(events, "history")
+                     if h.get("alert") and h["alert"] != "Watchdog"})
+    if recent:
+        return f"the 15-minute alert history still has {', '.join(recent)}"
+    return None
+
+
+def wait_ready(aws: Aws, inst: str, before: Invocation, clock=time.monotonic,
+               timeout: float = READY_TIMEOUT_SECONDS) -> Invocation:
+    """Poll the alerts profile until not_ready() is None; return that evidence (the new 'before')."""
+    deadline = clock() + timeout
+    reason = not_ready(before.events)
+    if reason:
+        log(f"waiting for a clean start: {reason}")
+    while reason:
+        if clock() > deadline:
+            raise DrillError(f"not ready after {timeout:.0f} s: {reason}")
+        aws.sleep(READY_POLL_SECONDS)
+        before = aws.evidence(inst, "alerts")
+        if before.status != "Success":  # a failed poll says nothing about the cluster: stop now
+            raise DrillError(f"alerts evidence failed ({before.status}) while waiting for a clean start")
+        reason = not_ready(before.events)
+    return before
+
+
 def wait_alerts(aws: Aws, inst: str, rec: Recorder, name: str, alerts: list[str], until_firing: bool,
                 timeout: float, clock=time.monotonic) -> tuple[list[dict], set[str], bool]:
     """Poll the alerts profile. until_firing: all alerts firing; else: none of them active."""
@@ -349,7 +385,7 @@ def owner_hold(max_seconds: float, stdin=None, clock=time.monotonic) -> float:
 
 
 def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, now=utc_now,
-              hold=None) -> dict:
+              hold=None, clock=time.monotonic) -> dict:
     """hold: called once the alerts fire, with the longest wait allowed; it returns the
     seconds it waited (the owner follows the runbook meanwhile)."""
     expected = json.loads((root / "drills" / drill / "expected.json").read_text(encoding="utf-8"))
@@ -364,10 +400,11 @@ def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, n
 
     rec.save("before-cluster", aws.evidence(inst, "cluster"))
     before = aws.evidence(inst, "alerts")
-    rec.save("before-alerts", before)
     busy = sorted({a["alert"] for a in active(before.events) if a.get("alert") in alerts})
     if busy:
         raise DrillError(f"already active: {', '.join(busy)}; wait until it resolves")
+    before = wait_ready(aws, inst, before, clock)
+    rec.save("before-alerts", before)
 
     log(f"{drill} inject")
     inj = aws.drill(inst, drill, "inject")
