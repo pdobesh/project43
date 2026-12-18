@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import socket
 import threading
 import time
@@ -142,6 +143,107 @@ def test_work_range_errors_log_no_warning(make_server, caplog, q):
     with caplog.at_level(logging.WARNING, logger="service"):
         assert get(f"{url}/work?{q}")[0] == 400
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+
+# -- access line (decision P4 of project49) -----------------------------------
+
+# The line format that rl_common/writable_fields.yaml of project49 parses. A change here must change
+# that regex too, or the field abstraction stops seeing the request fields.
+ACCESS_LINE = re.compile(
+    r'"(?P<method>[A-Z]+) (?P<path>[^ ?"]*)(?:\?(?P<query>[^ "]*))? HTTP/[0-9.]+" '
+    r'(?P<status>[0-9]{3}) (?P<size>[0-9]+|-) "(?P<user_agent>(?:[^"\\]|\\.)*)"'
+    r'(?: rid="(?P<header>(?:[^"\\]|\\.)*)")?'
+)
+
+
+def raw_request(server, request: bytes) -> bytes:
+    with socket.create_connection(server.server_address[:2], timeout=5) as s:
+        s.sendall(request)
+        s.settimeout(5)
+        data = b""
+        while b"\r\n\r\n" not in data:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+        return data
+
+
+def access_lines(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.INFO and r.name == "service"]
+
+
+def test_access_line_has_path_query_user_agent_and_request_id(make_server, caplog):
+    _, url = make_server()
+    req = urllib.request.Request(
+        f"{url}/work?ms=1&note=hello", headers={"User-Agent": "drill/1", "X-Request-Id": "rid-7"}
+    )
+    with caplog.at_level(logging.INFO, logger="service"):
+        urllib.request.urlopen(req, timeout=5).read()
+    [line] = access_lines(caplog)
+    m = ACCESS_LINE.fullmatch(line)
+    assert m, line
+    assert (m["method"], m["path"], m["query"], m["status"]) == ("GET", "/work", "ms=1&note=hello", "200")
+    assert (m["user_agent"], m["header"]) == ("drill/1", "rid-7")
+    assert "127.0.0.1" not in line, "the line carries no client address"
+
+
+def test_access_line_without_request_id_and_for_unknown_path(make_server, caplog):
+    _, url = make_server()
+    with caplog.at_level(logging.INFO, logger="service"):
+        assert get(f"{url}/nothing-here")[0] == 404
+    [line] = access_lines(caplog)
+    m = ACCESS_LINE.fullmatch(line)
+    assert m and m["path"] == "/nothing-here" and m["status"] == "404" and m["header"] is None
+
+
+def test_probes_and_scrapes_are_not_logged_at_info(make_server, caplog):
+    _, url = make_server()
+    with caplog.at_level(logging.INFO, logger="service"):
+        assert get(f"{url}/health")[0] == 200
+        assert get(f"{url}/metrics")[0] == 200
+    assert access_lines(caplog) == []
+
+
+def test_hostile_header_values_cannot_break_the_line(make_server, caplog):
+    server, _ = make_server()
+    request = (
+        b'GET /work?ms=1 HTTP/1.1\r\nHost: x\r\nConnection: close\r\n'
+        b'User-Agent: a"b\\c \xc3\xa9\x01 end\r\n'
+        b'X-Request-Id: ' + b'r"' * 300 + b'\r\n\r\n'
+    )
+    with caplog.at_level(logging.INFO, logger="service"):
+        assert raw_request(server, request).startswith(b"HTTP/1.1 200")
+    [line] = access_lines(caplog)
+    m = ACCESS_LINE.fullmatch(line)
+    assert m, line
+    assert "\n" not in line and line.isascii() and line.isprintable()
+    # http.server reads header bytes as latin-1, so the two UTF-8 bytes become two escaped characters
+    assert m["user_agent"] == 'a\\"b\\\\c \\xc3\\xa9\\x01 end'
+    assert len(m["header"]) <= 200, "the request id is cut at 100 characters before escaping"
+
+
+def test_hostile_request_target_stays_inside_the_path_and_query(make_server, caplog):
+    server, _ = make_server()
+    request = b'GET /x"y\\z?k="v" HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'
+    with caplog.at_level(logging.INFO, logger="service"):
+        assert raw_request(server, request).startswith(b"HTTP/1.1 404")
+    [line] = access_lines(caplog)
+    m = ACCESS_LINE.fullmatch(line)
+    assert m, line
+    assert m["path"] == "/x%22y%5Cz" and m["query"] == "k=%22v%22"
+
+
+def test_long_target_and_user_agent_are_cut(make_server, caplog):
+    server, _ = make_server()
+    request = (
+        b"GET /" + b"a" * 5000 + b" HTTP/1.1\r\nHost: x\r\nConnection: close\r\nUser-Agent: "
+        + b"u" * 5000 + b"\r\n\r\n"
+    )
+    with caplog.at_level(logging.INFO, logger="service"):
+        raw_request(server, request)
+    lines = access_lines(caplog)
+    assert lines and all(len(line) < 700 for line in lines)
 
 
 # -- /debug/alloc -------------------------------------------------------------
