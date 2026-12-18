@@ -174,6 +174,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             ms = int(query["ms"][0]) if "ms" in query else random.randint(20, 200)
         except ValueError:
+            # One warning line that quotes the rejected value (repr escapes newlines, the length is
+            # capped). It exists so the log carries free text from a request, for the fault drills
+            # of project49 (decision P4).
+            log.warning("rejected /work request: ms=%r is not an integer", query["ms"][0][:200])
             self._json(400, {"error": "ms must be an integer"})
             return
         if not 0 <= ms <= MAX_WORK_MS:

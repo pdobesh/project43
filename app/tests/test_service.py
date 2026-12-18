@@ -1,4 +1,5 @@
 import json
+import logging
 import socket
 import threading
 import time
@@ -116,6 +117,31 @@ def test_work_default_latency_in_range(make_server):
 def test_work_rejects_bad_input(make_server, q):
     _, url = make_server()
     assert get(f"{url}/work?{q}")[0] == 400
+
+
+def test_work_warns_with_the_rejected_value(make_server, caplog):
+    _, url = make_server()
+    with caplog.at_level(logging.WARNING, logger="service"):
+        assert get(f"{url}/work?ms=abc")[0] == 400
+    lines = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert lines == ["rejected /work request: ms='abc' is not an integer"]
+
+
+def test_work_warning_cannot_forge_a_log_line_and_is_capped(make_server, caplog):
+    _, url = make_server()
+    with caplog.at_level(logging.WARNING, logger="service"):
+        assert get(f"{url}/work?ms=x%0Ainjected%20line" + "y" * 400)[0] == 400
+    [line] = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert "\n" not in line and "\\n" in line, "the newline is escaped by repr"
+    assert len(line) < 300
+
+
+@pytest.mark.parametrize("q", ["ms=-1", "ms=5001"])
+def test_work_range_errors_log_no_warning(make_server, caplog, q):
+    _, url = make_server()
+    with caplog.at_level(logging.WARNING, logger="service"):
+        assert get(f"{url}/work?{q}")[0] == 400
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
 
 
 # -- /debug/alloc -------------------------------------------------------------
