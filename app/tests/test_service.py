@@ -246,6 +246,16 @@ def test_long_target_and_user_agent_are_cut(make_server, caplog):
     assert lines and all(len(line) < 700 for line in lines)
 
 
+def test_oversized_method_is_cut(make_server, caplog):
+    server, _ = make_server()
+    # A valid version, so the server keeps the method and answers 501 Unsupported method.
+    request = b"X" * 60_000 + b" /work HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"
+    with caplog.at_level(logging.INFO, logger="service"):
+        raw_request(server, request)
+    lines = access_lines(caplog)
+    assert lines and all(len(line) < 700 for line in lines), [len(line) for line in lines]
+
+
 # -- /debug/alloc -------------------------------------------------------------
 
 def test_alloc_hidden_when_hooks_off(make_server):
