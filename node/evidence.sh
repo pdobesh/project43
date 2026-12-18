@@ -49,7 +49,11 @@ pod_profile() {
 
 root_disk() {
   df -hT /
-  if mountpoint -q /var/lib/rl-drill; then df -hT /var/lib/rl-drill; fi
+  if mountpoint -q /var/lib/rl-drill; then
+    df -hT /var/lib/rl-drill
+    # What the files add up to: far less than df says when a deleted file is still held open.
+    du -ah --max-depth=1 /var/lib/rl-drill | sort -rh | head -n 5
+  fi
 }
 deleted_open() { lsof -nP +L1 2>/dev/null | head -n 8; }
 oom_kills() { dmesg -T | grep -iE "out of memory|oom-kill|killed process" | tail -n 5; }
@@ -60,7 +64,7 @@ clock() { chronyc tracking | grep -E "^(System time|Leap status)"; }
 node_profile() {
   section load head 100 cat /proc/loadavg
   section memory head 300 free -m
-  section disk head 400 root_disk
+  section disk head 700 root_disk
   section deleted-open-files head 600 deleted_open
   section oom-kills tail 600 oom_kills
   section top-memory head 500 top_memory

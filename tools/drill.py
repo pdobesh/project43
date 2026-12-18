@@ -10,7 +10,8 @@ Usage (the owner, in WSL, with the operator profile from the bootstrap output):
  1. evidence cluster and alerts before; stops if an expected alert is already active, and waits
     (up to 17 minutes) until Watchdog fires and the 15-minute alert history is empty
  2. drill <drill> inject: t_inject is the `injected` record's timestamp
- 3. evidence alerts every 10 s until every expected alert fires (or a timeout)
+ 3. evidence alerts every 10 s until every expected alert fires (or a timeout); then, with the
+    fault still in place, evidence node, and evidence pod for the pod the inject names
  4. drill <drill> cleanup (t_mitigated), then verify (health after cleanup)
  5. evidence alerts every 10 s until the expected alerts are gone
  6. evidence alerts (with the 15-minute history) and cluster after
@@ -61,6 +62,7 @@ HOLD_MAX_SECONDS = 480
 # second. Wait for both, a little longer than the history window.
 READY_POLL_SECONDS = 30
 READY_TIMEOUT_SECONDS = 17 * 60
+POD_NAME = re.compile(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?")  # DNS-1123, as node/evidence.sh checks it
 TERMINAL = {"Success", "Failed", "Cancelled", "TimedOut", "Cancelling", "Undeliverable", "Terminated",
             "DeliveryTimedOut", "ExecutionTimedOut"}
 
@@ -419,6 +421,14 @@ def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, n
     detect_timeout = 2 * expected["detection_seconds"]["max"] + 60
     _, seen, fired = wait_alerts(aws, inst, rec, "poll-firing", alerts, True, detect_timeout)
     log("all expected alerts firing" if fired else f"timeout: only {sorted(seen) or 'none'} fired")
+
+    # The fault is still in place: this is the evidence a triage would read, and it is where
+    # the signal that separates a confuser from its look-alike lives (du and lsof for the disk,
+    # the pod's last state and events for the restarts).
+    rec.save("during-node", aws.evidence(inst, "node"))
+    target = (first(inj.events, "injected") or {}).get("target", "")
+    if POD_NAME.fullmatch(target):
+        rec.save("during-pod", aws.evidence(inst, "pod", target))
 
     if hold and fired:
         began = now()

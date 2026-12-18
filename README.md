@@ -317,7 +317,11 @@ after. Alert times come from Prometheus: pending is the alert's `activeAt`, firi
 `oom-kill`, about 3.5 minutes after the previous kill). Before the inject it also waits, up to
 17 minutes, until `Watchdog` fires (Prometheus is up; a fresh node needs a few minutes) and
 the 15-minute alert history holds no other alert, so one run never leaks into the evidence
-of the next. Runs in a loop therefore need no `sleep` between them.
+of the next. Runs in a loop therefore need no `sleep` between them. Once the alerts fire, with
+the fault still in place, it also takes `evidence node` and, when the inject names a pod,
+`evidence pod` (`during-node`, `during-pod` in `results/evidence/<run>/`): that is where the
+signal that separates a confuser from its look-alike lives (`du` against `df` and an empty
+`lsof +L1` for `disk-full-visible`, the pod's last state and `Unhealthy` events for the restarts).
 
 `--hold` leaves the fault in place once the alerts fire, so the runbook can be followed
 by hand in a second Session Manager shell (runbooks/README.md, "Getting to the cluster").
