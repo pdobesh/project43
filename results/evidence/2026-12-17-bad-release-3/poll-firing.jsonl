@@ -1,0 +1,30 @@
+{"event": "poll", "n": 1, "seconds": 7.6}
+{"ts":"2026-12-17T20:31:03.722Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T20:31:03.814Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}"}
+{"ts":"2026-12-17T20:31:03.907Z","event":"section","name":"history","rc":"0","text":""}
+{"ts":"2026-12-17T20:31:03.910Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 2, "seconds": 8.0}
+{"ts":"2026-12-17T20:31:23.342Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T20:31:23.429Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}"}
+{"ts":"2026-12-17T20:31:23.518Z","event":"section","name":"history","rc":"0","text":""}
+{"ts":"2026-12-17T20:31:23.521Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 3, "seconds": 6.2}
+{"ts":"2026-12-17T20:31:39.937Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T20:31:40.023Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}\n{\"alert\":\"AppHighErrorRate\",\"state\":\"pending\",\"since\":\"2026-12-17T20:31:24.167729733Z\",\"on\":\"\"}\n{\"alert\":\"TargetDown\",\"state\":\"pending\",\"since\":\"2026-12-17T20:31:24.167729733Z\",\"on\":\"job=app,namespace=app\"}"}
+{"ts":"2026-12-17T20:31:40.119Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppHighErrorRate\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T20:31:30Z\",\"2026-12-17T20:31:40Z\"]]}\n{\"alert\":\"TargetDown\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T20:31:30Z\",\"2026-12-17T20:31:40Z\"]]}"}
+{"ts":"2026-12-17T20:31:40.122Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 4, "seconds": 6.9}
+{"ts":"2026-12-17T20:31:57.333Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T20:31:57.419Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}\n{\"alert\":\"AppHighErrorRate\",\"state\":\"pending\",\"since\":\"2026-12-17T20:31:24.167729733Z\",\"on\":\"\"}\n{\"alert\":\"TargetDown\",\"state\":\"pending\",\"since\":\"2026-12-17T20:31:24.167729733Z\",\"on\":\"job=app,namespace=app\"}"}
+{"ts":"2026-12-17T20:31:57.507Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppHighErrorRate\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T20:31:27Z\",\"2026-12-17T20:31:57Z\"]]}\n{\"alert\":\"TargetDown\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T20:31:27Z\",\"2026-12-17T20:31:57Z\"]]}"}
+{"ts":"2026-12-17T20:31:57.510Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 5, "seconds": 5.3}
+{"ts":"2026-12-17T20:32:14.309Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T20:32:14.398Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}\n{\"alert\":\"AppHighErrorRate\",\"state\":\"pending\",\"since\":\"2026-12-17T20:31:24.167729733Z\",\"on\":\"\"}\n{\"alert\":\"TargetDown\",\"state\":\"pending\",\"since\":\"2026-12-17T20:31:24.167729733Z\",\"on\":\"job=app,namespace=app\"}"}
+{"ts":"2026-12-17T20:32:14.487Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppHighErrorRate\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T20:31:34Z\",\"2026-12-17T20:32:14Z\"]]}\n{\"alert\":\"TargetDown\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T20:31:34Z\",\"2026-12-17T20:32:14Z\"]]}"}
+{"ts":"2026-12-17T20:32:14.491Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 6, "seconds": 7.4}
+{"ts":"2026-12-17T20:32:30.474Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T20:32:30.560Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}\n{\"alert\":\"AppHighErrorRate\",\"state\":\"firing\",\"since\":\"2026-12-17T20:31:24.167729733Z\",\"on\":\"\"}\n{\"alert\":\"TargetDown\",\"state\":\"firing\",\"since\":\"2026-12-17T20:31:24.167729733Z\",\"on\":\"job=app,namespace=app\"}"}
+{"ts":"2026-12-17T20:32:30.647Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppHighErrorRate\",\"state\":\"firing\",\"intervals\":[[\"2026-12-17T20:32:30Z\",\"2026-12-17T20:32:30Z\"]]}\n{\"alert\":\"TargetDown\",\"state\":\"firing\",\"intervals\":[[\"2026-12-17T20:32:30Z\",\"2026-12-17T20:32:30Z\"]]}\n{\"alert\":\"AppHighErrorRate\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T20:31:30Z\",\"2026-12-17T20:32:20Z\"]]}\n{\"alert\":\"TargetDown\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T20:31:30Z\",\"2026-12-17T20:32:20Z\"]]}"}
+{"ts":"2026-12-17T20:32:30.651Z","event":"end","profile":"alerts"}

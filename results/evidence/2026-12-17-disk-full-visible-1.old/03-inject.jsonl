@@ -1,0 +1,4 @@
+{"ts":"2026-12-17T20:52:50.708Z","event":"start","drill":"disk-full-visible","step":"inject"}
+{"ts":"2026-12-17T20:52:50.759Z","event":"inject_start","drill":"disk-full-visible","mount":"/var/lib/rl-drill","size_bytes":"1020702720","fill_bytes":"963072820"}
+{"ts":"2026-12-17T20:52:50.771Z","event":"injected","drill":"disk-full-visible","avail_bytes":"40820736","size_bytes":"1020702720","avail_pct":"3","file_bytes":"963072820"}
+{"ts":"2026-12-17T20:52:50.776Z","event":"end","drill":"disk-full-visible","step":"inject","rc":"0"}

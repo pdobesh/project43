@@ -1,0 +1,4 @@
+{"ts":"2026-12-17T20:34:38.097Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T20:34:38.191Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}"}
+{"ts":"2026-12-17T20:34:38.279Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppHighErrorRate\",\"state\":\"firing\",\"intervals\":[[\"2026-12-17T20:32:28Z\",\"2026-12-17T20:33:18Z\"]]}\n{\"alert\":\"TargetDown\",\"state\":\"firing\",\"intervals\":[[\"2026-12-17T20:32:28Z\",\"2026-12-17T20:33:48Z\"]]}\n{\"alert\":\"AppHighErrorRate\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T20:31:28Z\",\"2026-12-17T20:32:18Z\"]]}\n{\"alert\":\"TargetDown\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T20:31:28Z\",\"2026-12-17T20:32:18Z\"]]}"}
+{"ts":"2026-12-17T20:34:38.282Z","event":"end","profile":"alerts"}

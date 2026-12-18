@@ -1,0 +1,4 @@
+{"ts":"2026-12-17T20:38:10.885Z","event":"start","drill":"bad-release","step":"cleanup"}
+{"ts":"2026-12-17T20:38:11.441Z","event":"mitigated","drill":"bad-release","target_port":"http","waited_s":"0"}
+{"ts":"2026-12-17T20:38:11.616Z","event":"cleaned","drill":"bad-release","target_port":"http","flux_app_suspended":"false"}
+{"ts":"2026-12-17T20:38:11.623Z","event":"end","drill":"bad-release","step":"cleanup","rc":"0"}

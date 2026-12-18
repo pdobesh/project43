@@ -1,0 +1,35 @@
+{"event": "poll", "n": 1, "seconds": 10.0}
+{"ts":"2026-12-17T19:43:57.346Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T19:43:57.433Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}"}
+{"ts":"2026-12-17T19:43:57.523Z","event":"section","name":"history","rc":"0","text":""}
+{"ts":"2026-12-17T19:43:57.526Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 2, "seconds": 5.1}
+{"ts":"2026-12-17T19:44:17.158Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T19:44:17.247Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}"}
+{"ts":"2026-12-17T19:44:17.337Z","event":"section","name":"history","rc":"0","text":""}
+{"ts":"2026-12-17T19:44:17.342Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 3, "seconds": 6.3}
+{"ts":"2026-12-17T19:44:32.822Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T19:44:32.909Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"KubePodNotReady\",\"state\":\"pending\",\"since\":\"2026-12-17T19:44:21.214560409Z\",\"on\":\"job=kube-state-metrics,namespace=app,pod=rl-oom-injector\"}\n{\"alert\":\"KubeContainerWaiting\",\"state\":\"pending\",\"since\":\"2026-12-17T19:44:21.214560409Z\",\"on\":\"container=injector,endpoint=http,instance=<private-ip>:8080,job=kube-state-metrics,namespace=app,pod=rl-oom-injector,reason=ContainerCreating,service=kps-kube-state-metrics,uid=b80fbc29-37df-4f86-a242-f8a04a02fae2\"}\n{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}\n{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"since\":\"2026-12-17T19:44:24.167729733Z\",\"on\":\"namespace=app,pod=app-5d57644f56-hn5lk\"}"}
+{"ts":"2026-12-17T19:44:32.996Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:32Z\",\"2026-12-17T19:44:32Z\"]]}\n{\"alert\":\"KubeContainerWaiting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:22Z\",\"2026-12-17T19:44:32Z\"]]}\n{\"alert\":\"KubePodNotReady\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:22Z\",\"2026-12-17T19:44:32Z\"]]}"}
+{"ts":"2026-12-17T19:44:33.000Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 4, "seconds": 4.9}
+{"ts":"2026-12-17T19:44:49.411Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T19:44:49.501Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"since\":\"2026-12-17T19:44:24.167729733Z\",\"on\":\"namespace=app,pod=app-5d57644f56-hn5lk\"}\n{\"alert\":\"KubePodNotReady\",\"state\":\"pending\",\"since\":\"2026-12-17T19:44:21.214560409Z\",\"on\":\"job=kube-state-metrics,namespace=app,pod=rl-oom-injector\"}\n{\"alert\":\"KubeContainerWaiting\",\"state\":\"pending\",\"since\":\"2026-12-17T19:44:21.214560409Z\",\"on\":\"container=injector,endpoint=http,instance=<private-ip>:8080,job=kube-state-metrics,namespace=app,pod=rl-oom-injector,reason=ContainerCreating,service=kps-kube-state-metrics,uid=b80fbc29-37df-4f86-a242-f8a04a02fae2\"}\n{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}"}
+{"ts":"2026-12-17T19:44:49.588Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:29Z\",\"2026-12-17T19:44:49Z\"]]}\n{\"alert\":\"KubeContainerWaiting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:29Z\",\"2026-12-17T19:44:49Z\"]]}\n{\"alert\":\"KubePodNotReady\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:29Z\",\"2026-12-17T19:44:49Z\"]]}"}
+{"ts":"2026-12-17T19:44:49.592Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 5, "seconds": 6.2}
+{"ts":"2026-12-17T19:45:05.880Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T19:45:05.968Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}\n{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"since\":\"2026-12-17T19:44:24.167729733Z\",\"on\":\"namespace=app,pod=app-5d57644f56-hn5lk\"}"}
+{"ts":"2026-12-17T19:45:06.063Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:25Z\",\"2026-12-17T19:45:05Z\"]]}\n{\"alert\":\"KubeContainerWaiting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:25Z\",\"2026-12-17T19:44:45Z\"]]}\n{\"alert\":\"KubePodNotReady\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:25Z\",\"2026-12-17T19:44:45Z\"]]}"}
+{"ts":"2026-12-17T19:45:06.068Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 6, "seconds": 9.0}
+{"ts":"2026-12-17T19:45:22.311Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T19:45:22.400Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}\n{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"since\":\"2026-12-17T19:44:24.167729733Z\",\"on\":\"namespace=app,pod=app-5d57644f56-hn5lk\"}"}
+{"ts":"2026-12-17T19:45:22.485Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:32Z\",\"2026-12-17T19:45:22Z\"]]}\n{\"alert\":\"KubeContainerWaiting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:22Z\",\"2026-12-17T19:44:42Z\"]]}\n{\"alert\":\"KubePodNotReady\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:22Z\",\"2026-12-17T19:44:42Z\"]]}"}
+{"ts":"2026-12-17T19:45:22.489Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 7, "seconds": 10.6}
+{"ts":"2026-12-17T19:45:43.889Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T19:45:43.976Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"firing\",\"since\":\"2026-12-17T19:44:24.167729733Z\",\"on\":\"namespace=app,pod=app-5d57644f56-hn5lk\"}\n{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}"}
+{"ts":"2026-12-17T19:45:44.074Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"firing\",\"intervals\":[[\"2026-12-17T19:45:33Z\",\"2026-12-17T19:45:43Z\"]]}\n{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:33Z\",\"2026-12-17T19:45:23Z\"]]}\n{\"alert\":\"KubeContainerWaiting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:23Z\",\"2026-12-17T19:44:43Z\"]]}\n{\"alert\":\"KubePodNotReady\",\"state\":\"pending\",\"intervals\":[[\"2026-12-17T19:44:23Z\",\"2026-12-17T19:44:43Z\"]]}"}
+{"ts":"2026-12-17T19:45:44.077Z","event":"end","profile":"alerts"}

@@ -1,0 +1,4 @@
+{"ts":"2026-12-17T20:52:45.429Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-17T20:52:45.515Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-17T18:53:12.208948016Z\",\"on\":\"\"}"}
+{"ts":"2026-12-17T20:52:45.603Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppHighErrorRate\",\"state\":\"firing\",\"intervals\":[[\"2026-12-17T20:37:45Z\",\"2026-12-17T20:38:45Z\"]]}\n{\"alert\":\"TargetDown\",\"state\":\"firing\",\"intervals\":[[\"2026-12-17T20:37:45Z\",\"2026-12-17T20:39:15Z\"]]}"}
+{"ts":"2026-12-17T20:52:45.607Z","event":"end","profile":"alerts"}

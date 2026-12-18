@@ -34,6 +34,10 @@ Commands run on the node; see [Getting to the cluster](README.md#getting-to-the-
 
    - Only `error`: requests do not reach the app. Go to step 2.
    - `5xx`: the app answers but fails. Go to step 4.
+   - `error` next to `200`: the 1-minute window still contains requests from before the
+     change. In the hand-followed run it showed `error` 0.60/s and `200` 0.97/s a minute
+     after the fault; the `200` share falls to zero within another minute. Run the query
+     again before deciding.
 
 2. Does the Service point at ready pods, on the right port?
 

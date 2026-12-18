@@ -1,0 +1,8 @@
+{"ts":"2026-12-17T20:32:42.101Z","event":"start","drill":"bad-release","step":"verify"}
+{"ts":"2026-12-17T20:32:42.294Z","event":"state","drill":"bad-release","target_port":"http","broken":"false","flux_app_suspended":"false"}
+{"ts":"2026-12-17T20:32:42.385Z","event":"section","name":"endpoints","rc":"0","text":"ports=http:8080 ready=true true "}
+{"ts":"2026-12-17T20:32:42.487Z","event":"section","name":"applied","rc":"0","text":"app   main@sha1:f4fd0bc1f273875bb195c94e3d2a2d4b47fb7137   True"}
+{"ts":"2026-12-17T20:32:42.575Z","event":"section","name":"loadgen-2m","rc":"0","text":"code=200 12\ncode=error 226.66666666666666"}
+{"ts":"2026-12-17T20:32:42.666Z","event":"section","name":"app-targets-up","rc":"0","text":"pod=app-5d57644f56-m874h 0\npod=app-5d57644f56-hn5lk 0"}
+{"ts":"2026-12-17T20:32:43.394Z","event":"health","ok":"true","nodes_ready":"True","app_ready":"2/2","loadgen_ready":"1/1","flux_not_ready":"none","leftovers":"none"}
+{"ts":"2026-12-17T20:32:43.397Z","event":"end","drill":"bad-release","step":"verify","rc":"0"}

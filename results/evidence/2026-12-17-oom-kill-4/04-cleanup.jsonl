@@ -1,0 +1,3 @@
+{"ts":"2026-12-17T19:45:53.047Z","event":"start","drill":"oom-kill","step":"cleanup"}
+{"ts":"2026-12-17T19:45:53.449Z","event":"cleaned","drill":"oom-kill","injector":"absent","app_ready":"2/2"}
+{"ts":"2026-12-17T19:45:53.452Z","event":"end","drill":"oom-kill","step":"cleanup","rc":"0"}

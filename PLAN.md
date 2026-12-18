@@ -478,6 +478,22 @@ Order and time (about 1 hour): start (5 min) → idle check (5) → `disk-full -
 → `rebuild`, stop. Then: fill the "Diagnosis with the runbook" sections, the new runs in
 the table, tick the last acceptance box.
 
+As run (2026-12-17, two node starts): the first node (started 15:49 UTC) was stopped from
+outside the pipeline at 18:01 (`User initiated`, no workflow run, cause not established),
+so `disk-full-4` was the only drill it held. The owner cleaned up through `session.py
+stop`, started a second node (18:50) and ran `oom-kill-4` (`--hold`), `bad-release-2`
+(`--hold`) and `bad-release-3` and `-4`; all alerts fired and resolved inside the maxima.
+The runbooks were followed by hand for `disk-full`, `oom-kill` and `bad-release`; findings
+are in postmortems 0001–0003 and the runbooks. Findings about the tool: an Enter typed
+before the hold started ended it at once (`oom-kill-4` held 0 s; fixed, input typed ahead
+is discarded), and the tool checks only the drill's own alerts before the inject, so
+`bad-release-2` began with another drill's alert firing. Two drills the owner ran on the
+same node in parallel ran from the `drills-confusers` work: `health-check-fail-1` (no
+result file is kept; its alert shows in the evidence of `bad-release-2`) and
+`disk-full-visible-1` (result and evidence in `results/`, no postmortem yet). The idle checks at the start (18:55 and 19:35) showed
+only `Watchdog`; the closing check at 20:54 did not, because a `disk-full` drill was
+running, so the last acceptance box stays open.
+
 ## 4. GitHub Actions
 
 | Workflow | Change |
@@ -499,7 +515,8 @@ the table, tick the last acceptance box.
 - [x] Every `runbook_url` opens a real runbook (four rules, four files; checked in CI).
 - [x] After `cleanup`, `verify` reports a healthy node and cluster (7 of 7 runs).
 - [ ] No false alerts when idle (Phase 2 checkpoint, 5 min, repeated at the end). The
-  start check passed (only `Watchdog`); the check at the end was not run.
+  start checks passed (only `Watchdog`, in both sessions); a clean check at the end is
+  still missing (see Phase 7b, "As run").
 
 ## 6. Risks
 
