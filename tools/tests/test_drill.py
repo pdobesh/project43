@@ -154,6 +154,52 @@ def test_run_stops_when_an_expected_alert_is_already_active(tmp_path):
     assert not [c for c in aws.calls if c[0] == "drill"]
 
 
+def test_run_waits_for_monitoring_to_come_up(tmp_path):
+    # A fresh node: Prometheus is not evaluating yet (no Watchdog), then it is.
+    copy_expected(tmp_path)
+    rest = FakeAws().alerts_seq
+    aws = FakeAws(alerts_seq=[alerts_out(-10, []), alerts_out(-9, [])] + rest)
+    result = drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0)
+    assert result["detected"]
+    assert [c for c in aws.calls if c == ("evidence", "alerts")]
+    # the evidence file of "before" is the one that was clean
+    before = (tmp_path / "results" / "raw" / result["run"] / "02-before-alerts.jsonl").read_text()
+    assert "Watchdog" in before
+
+
+def test_run_waits_until_the_alert_history_is_quiet(tmp_path):
+    copy_expected(tmp_path)
+    earlier = [{"alert": "AppHighErrorRate", "state": "firing", "intervals": [[ts(-800), ts(-700)]]}]
+    rest = FakeAws().alerts_seq
+    aws = FakeAws(alerts_seq=[alerts_out(-10, [WATCHDOG], earlier)] + rest)
+    result = drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0)
+    assert result["detected"]
+    # the first poll showed history; the evidence kept as "before" is the clean second one
+    before = (tmp_path / "results" / "raw" / result["run"] / "02-before-alerts.jsonl").read_text()
+    assert "AppHighErrorRate" not in before
+
+
+def test_run_stops_when_a_poll_of_the_wait_fails(tmp_path):
+    copy_expected(tmp_path)
+    aws = FakeAws(alerts_seq=[alerts_out(-10, [])])
+    aws.evidence = lambda instance, profile, pod="none": (
+        drill.Invocation("Success", 0, aws.alerts_seq.pop(0)) if aws.alerts_seq
+        else drill.Invocation("Failed", 1, ""))
+    with pytest.raises(drill.DrillError, match="alerts evidence failed .Failed."):
+        drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0)
+    assert not [c for c in aws.calls if c[0] == "drill"]
+
+
+def test_run_gives_up_when_the_start_is_never_clean(tmp_path):
+    copy_expected(tmp_path)
+    earlier = [{"alert": "TargetDown", "state": "firing", "intervals": [[ts(-800), ts(-700)]]}]
+    aws = FakeAws(alerts_seq=[alerts_out(-10, [WATCHDOG], earlier)] * 5)
+    ticks = iter(range(0, 10_000, 600))
+    with pytest.raises(drill.DrillError, match="not ready after .*TargetDown"):
+        drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0, clock=lambda: next(ticks))
+    assert not [c for c in aws.calls if c[0] == "drill"]
+
+
 def test_failed_inject_runs_cleanup(tmp_path):
     copy_expected(tmp_path)
     aws = FakeAws(inject_code=1)
