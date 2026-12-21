@@ -40,13 +40,16 @@ spec:
               import time, urllib.error, urllib.request
               from prometheus_client import Counter, start_http_server
               URL = "http://app.app.svc/work?ms=20"
+              # The app logs this agent at DEBUG (service.main.LOADGEN_AGENT), so the steady
+              # traffic does not push other lines out of the pod log the evidence reads.
+              REQ = urllib.request.Request(URL, headers={"User-Agent": "project43-loadgen/1"})
               sent = Counter("loadgen_requests", "Requests loadgen sent to app:80/work, by result", ["code"])
               for code in ("200", "error"):
                   sent.labels(code)
               start_http_server(8080)
               while True:
                   try:
-                      with urllib.request.urlopen(URL, timeout=2) as r:
+                      with urllib.request.urlopen(REQ, timeout=2) as r:
                           code = str(r.status)
                   except urllib.error.HTTPError as e:
                       code = str(e.code)

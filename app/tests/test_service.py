@@ -256,6 +256,23 @@ def test_oversized_method_is_cut(make_server, caplog):
     assert lines and all(len(line) < 700 for line in lines), [len(line) for line in lines]
 
 
+def test_load_generator_lines_stay_at_debug(make_server, caplog):
+    _, url = make_server()
+    loadgen = urllib.request.Request(f"{url}/work?ms=0", headers={"User-Agent": main.LOADGEN_AGENT})
+    other = urllib.request.Request(f"{url}/work?ms=0", headers={"User-Agent": main.LOADGEN_AGENT + "x"})
+    with caplog.at_level(logging.DEBUG, logger="service"):
+        urllib.request.urlopen(loadgen, timeout=5).read()
+        urllib.request.urlopen(other, timeout=5).read()
+    debug = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG and "GET /work" in r.getMessage()]
+    assert len(debug) == 1 and main.LOADGEN_AGENT in debug[0]
+    assert len(access_lines(caplog)) == 1, "any other agent is still logged at INFO"
+
+
+def test_loadgen_manifest_sends_the_agent_the_app_expects():
+    manifest = (Path(__file__).resolve().parents[2] / "deploy" / "app" / "loadgen.yaml").read_text(encoding="utf-8")
+    assert f'"User-Agent": "{main.LOADGEN_AGENT}"' in manifest
+
+
 # -- /debug/alloc -------------------------------------------------------------
 
 def test_alloc_hidden_when_hooks_off(make_server):
