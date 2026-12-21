@@ -37,6 +37,7 @@ from prometheus_client import (
 log = logging.getLogger("service")
 
 KNOWN_PATHS = ("/health", "/metrics", "/work", "/debug/alloc")
+LOADGEN_AGENT = "project43-loadgen/1"  # deploy/app/loadgen.yaml sends it; its lines stay at DEBUG
 _TARGET_SAFE = "/?&=%+,;:@~-._!$'()*"  # the rest of a request target is percent-encoded in the log
 
 
@@ -119,8 +120,10 @@ class Handler(BaseHTTPRequestHandler):
         "GET /work?ms=1 HTTP/1.1" 200 - "<User-Agent>" rid="<X-Request-Id>"
         Every value is printable ASCII, backslash and double quote escaped, and cut, so one request
         cannot add a line or break the quoting. The line has no client address. Probes and scrapes
-        (/health, /metrics) are written at DEBUG, or they would fill the log. It exists so the fault
-        drills of project49 can see which request fields reach the log (decision P4)."""
+        (/health, /metrics) and the cluster's own load generator (User-Agent LOADGEN_AGENT) are
+        written at DEBUG: the evidence keeps only the last 800 characters of a pod log, and their
+        lines would push every other line out of it within seconds. It exists so the fault drills of
+        project49 can see which request fields reach the log (decision P4)."""
         headers = getattr(self, "headers", None)
         target = quote(getattr(self, "path", "") or "", safe=_TARGET_SAFE)[:300]
         method = quote(getattr(self, "command", None) or "-", safe="")[:16]
@@ -131,7 +134,9 @@ class Handler(BaseHTTPRequestHandler):
         line = f'"{method} {target} {version}" {status} - "{agent}"'
         if rid is not None:
             line += f' rid="{_quoted(rid, 100)}"'
-        noisy = target.split("?", 1)[0].rstrip("/") in ("/health", "/metrics")
+        noisy = target.split("?", 1)[0].rstrip("/") in ("/health", "/metrics") or (
+            headers is not None and headers.get("User-Agent") == LOADGEN_AGENT
+        )
         log.log(logging.DEBUG if noisy else logging.INFO, "%s", line)
 
     def _send(self, code: int, body: bytes, content_type: str) -> None:
