@@ -4,6 +4,7 @@
 Usage (the owner, in WSL, with the operator profile from the bootstrap output):
     python3 tools/drill.py run <drill> [--run N]     # disk-full | oom-kill | bad-release | disk-full-visible | health-check-fail
     python3 tools/drill.py evidence <profile> [--pod NAME]   # one evidence profile
+    python3 tools/drill.py snapshot [--note TEXT]    # evidence of a healthy, quiet cluster
     python3 tools/drill.py check-denied              # AWS-RunShellScript must be denied
 
 `run`:
@@ -17,6 +18,15 @@ Usage (the owner, in WSL, with the operator profile from the bootstrap output):
  6. evidence alerts (with the 15-minute history) and cluster after
  7. raw outputs in results/raw/<run>/ (gitignored), tools/redact.py copies them to
     results/evidence/<run>/, and results/<run>.json is written from the redacted copies
+
+`snapshot` injects nothing. It waits for the same quiet start as `run` (Watchdog firing, no other
+alert in the 15-minute history), then takes evidence cluster, node and pod (a running app pod) and
+alerts again afterwards. If anything fired meanwhile it is not a healthy snapshot: nothing is
+published and the raw output stays in results/raw/<run>/. Otherwise tools/redact.py copies it to
+results/evidence/<run>/ (<date>-healthy-<n>, no results/<run>.json: there is nothing to measure).
+--note is kept in snapshot.jsonl: what the cluster was doing (Brief 10 wants five snapshots at
+different load: right after boot, idle, after a drill, ...). It is published after redaction,
+which is pattern-based: keep it to a short description of the load, nothing personal.
 
 Alert times come from Prometheus, not from this tool's clock: pending is the alert's
 activeAt, firing is activeAt + the rule's 1 minute, resolved is the end of the firing
@@ -458,6 +468,61 @@ def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, n
     return result
 
 
+def app_pod(events: list[dict]) -> str | None:
+    """A running pod of the app deployment, from the cluster profile's pods section."""
+    for e in events:
+        if e.get("event") == "section" and e.get("name") == "pods":
+            for row in e.get("text", "").splitlines():
+                p = row.split()
+                if len(p) >= 3 and p[0] == "app" and p[1].startswith("app-") and p[2] == "Running" \
+                        and POD_NAME.fullmatch(p[1]):
+                    return p[1]
+    return None
+
+
+def next_snapshot_id(results: Path, today: str) -> str:
+    names = [p.name for d in ("raw", "evidence") if (results / d).is_dir() for p in (results / d).iterdir()]
+    done = [int(n.rsplit("-", 1)[1]) for n in names if re.fullmatch(r"\d{4}-\d\d-\d\d-healthy-\d+", n)]
+    return f"{today}-healthy-{1 + max(done, default=0)}"
+
+
+def take_snapshot(aws: Aws, root: Path = ROOT, note: str = "", now=utc_now, clock=time.monotonic) -> str:
+    """Evidence of a healthy, quiet cluster; returns the run name. Nothing is injected."""
+    results = root / "results"
+    run_id = next_snapshot_id(results, now().strftime("%Y-%m-%d"))
+    rec = Recorder(results / "raw" / run_id)
+    inst = aws.instance()
+    log(f"{run_id}: node found")
+    rec.save("before-alerts", wait_ready(aws, inst, aws.evidence(inst, "alerts"), clock))
+    rec.note("snapshot", {"ts": iso(now()), "event": "snapshot", "run": run_id, "note": note})
+
+    def taken(name: str, inv: Invocation) -> Invocation:
+        """Save one profile; a failed call is no evidence of a healthy cluster."""
+        rec.save(name, inv)
+        if inv.status != "Success" or inv.code != 0:
+            raise DrillError(f"{name} evidence failed ({inv.status}, exit {inv.code}); "
+                             f"nothing published, raw output in {rec.raw}")
+        return inv
+
+    cluster = taken("cluster", aws.evidence(inst, "cluster"))
+    taken("node", aws.evidence(inst, "node"))
+    pod = app_pod(cluster.events)
+    if pod:
+        taken("pod", aws.evidence(inst, "pod", pod))
+    else:
+        log("no running app pod in the cluster profile: no pod evidence")
+    after = aws.evidence(inst, "alerts")
+    rec.save("after-alerts", after)
+    loud = sorted({a["alert"] for a in active(after.events) if a.get("alert") and a["alert"] != "Watchdog"})
+    reason = f"{', '.join(loud)} is active" if loud else not_ready(after.events)
+    if reason:
+        raise DrillError(f"not a healthy snapshot: {reason}; nothing published, raw output in {rec.raw}")
+    evidence_dir = results / "evidence" / run_id
+    redact.main([str(rec.raw), "--out", str(evidence_dir)])
+    log(f"results/evidence/{run_id}/ written")
+    return run_id
+
+
 def rebuild(root: Path = ROOT, runs: list[str] | None = None) -> list[dict]:
     """Redact results/raw/<run> again (with today's RL_REDACT_LITERALS) and recompute
     results/<run>.json from the evidence. Needs no AWS access."""
@@ -577,6 +642,10 @@ def main(argv: list[str] | None = None, aws: Aws | None = None) -> int:
     # dest differs from --profile (the AWS profile), which it would overwrite.
     e.add_argument("evidence_profile", metavar="profile", choices=PROFILES)
     e.add_argument("--pod", default="none")
+    s = sub.add_parser("snapshot", help="record evidence of a healthy, quiet cluster (injects nothing)")
+    s.add_argument("--note", default="",
+                   help="what the cluster is doing; PUBLISHED with the evidence (redacted by pattern "
+                        "only): a short description of the load, nothing personal")
     sub.add_parser("check-denied", help="AWS-RunShellScript must be denied for this profile")
     b = sub.add_parser("rebuild", help="redact raw output again and recompute results (no AWS)")
     b.add_argument("runs", nargs="*", help="run names (default: every results/*.json)")
@@ -595,6 +664,9 @@ def main(argv: list[str] | None = None, aws: Aws | None = None) -> int:
             print(json.dumps(result["within_max"] | {"health_after_cleanup": result["health_after_cleanup"]}))
             ok = all(result["within_max"].values()) and result["health_after_cleanup"]
             return 0 if ok else 1
+        if args.cmd == "snapshot":
+            print(take_snapshot(aws, note=args.note))
+            return 0
         inst = aws.instance()
         if args.cmd == "evidence":
             inv = aws.evidence(inst, args.evidence_profile, args.pod)

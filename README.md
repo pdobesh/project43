@@ -305,6 +305,7 @@ python3 tools/drill.py check-denied            # AWS-RunShellScript must be deni
 python3 tools/drill.py evidence cluster        # any profile, printed redacted
 python3 tools/drill.py run disk-full           # inject, wait for the alert, cleanup, record
 python3 tools/drill.py run disk-full --hold    # ... but wait for Enter after the alert fires
+python3 tools/drill.py snapshot --note "idle"  # evidence of a healthy cluster, nothing injected
 python3 tools/drill.py rebuild                 # redact results/raw again, recompute results (no AWS)
 python3 tools/results_table.py                 # refresh the table below
 ```
@@ -322,6 +323,20 @@ the fault still in place, it also takes `evidence node` and, when the inject nam
 `evidence pod` (`during-node`, `during-pod` in `results/evidence/<run>/`): that is where the
 signal that separates a confuser from its look-alike lives (`du` against `df` and an empty
 `lsof +L1` for `disk-full-visible`, the pod's last state and `Unhealthy` events for the restarts).
+
+`snapshot` injects nothing: it records a healthy cluster (Brief 10's no-incident controls). It
+waits for the same quiet start as `run`, then takes `evidence cluster`, `node`, `pod` (a running
+app pod) and `alerts` again afterwards. If an alert fired meanwhile it is not a healthy snapshot:
+nothing is published (the raw output stays in `results/raw/`). Otherwise the redacted copy is
+`results/evidence/<date>-healthy-<n>/`; `--note` is kept in `snapshot.jsonl` and **is published**:
+the redaction works by pattern (addresses, IDs, keys), not by understanding, so write a short
+description of the load and nothing personal. A failed `cluster`, `node` or `pod` call stops it
+the same way. Read the first real snapshot (it holds the app pod's last log lines) before you
+commit it. There is no
+`results/<run>.json` and no table row: there is nothing to time. Take them at different moments
+(right after boot, idle for a while, after a drill has resolved), because "different load" is
+what makes five snapshots worth more than one. `rebuild` does not cover them; to redact one
+again, run `python3 tools/redact.py results/raw/<run> --out results/evidence/<run>`.
 
 `--hold` leaves the fault in place once the alerts fire, so the runbook can be followed
 by hand in a second Session Manager shell (runbooks/README.md, "Getting to the cluster").
