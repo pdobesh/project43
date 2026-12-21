@@ -10,4 +10,4 @@ images:
   # Written by tools/bump_digest.py. Deploy by digest only, never by tag.
   # Every pull request verifies its provenance and SBOM attestations (verify-digest.yml).
   - name: ghcr.io/pdobesh/project43
-    digest: sha256:42a5cf12f5c48e9c6a24a77ca3975d744e8d9eaf2ad0925320135af5c17d9442
+    digest: sha256:178edc51f7b89b3965084dbe0c1eab6f5261e4a3582bbbb01524977cc4569f9f
