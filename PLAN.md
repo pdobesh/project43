@@ -3,14 +3,19 @@
 Monitoring with alerts that link to runbooks, and three fault drills that are scripted,
 measured and repeatable. Evidence of every run is kept for Brief 5.
 
-Status (2026-12-16): Phase 1 done (PR 3; bootstrap applied by the owner; first session:
+Status (2026-12-21): Phase 1 done (PR 3; bootstrap applied by the owner; first session:
 node Ready and app running 1 min 41 s after launch; stop leaves no instance; the
 project42 node is gone). Phase 2 done (PR 4). Audit fixes in PR 5. Phase 3 done (PR 6).
 Phase 4 done (PR 7, operator deny rules for Claude in PR 8; bootstrap applied by the owner
 2026-12-16). Phase 5 done (PR 9). Phase 6 done (PR 10; docs, ADR 0003 and the learning
 log in PR 11). Node checkpoints of Phases 1–4 passed on 2026-12-16 (see "Checked on the
 node" under Phase 4). Phase 7 runs done 2026-12-16 (all seven inside the maxima;
-postmortems 0001–0003). Open: runbooks by hand, bad-release ×2 more, the final idle check.
+postmortems 0001–0003). Phase 7b done 2026-12-17: runbooks followed by hand for all three
+drills, `bad-release` ×4 in total, all inside the maxima. The closing idle check passed on
+2026-12-18, so the acceptance list below is complete. Open, outside the acceptance: the
+pull-request path of `bad-release` (`broken.patch`, once by hand), a postmortem for the
+`disk-full-visible` and `health-check-fail` drills, why a poll can take up to 77 s, and a
+`.spec.suspend` check in the `app-high-error-rate` runbook (postmortem 0003).
 Working folder: `C:\pokusy\project43`.
 
 ---
@@ -492,7 +497,18 @@ same node in parallel ran from the `drills-confusers` work: `health-check-fail-1
 result file is kept; its alert shows in the evidence of `bad-release-2`) and
 `disk-full-visible-1` (result and evidence in `results/`, no postmortem yet). The idle checks at the start (18:55 and 19:35) showed
 only `Watchdog`; the closing check at 20:54 did not, because a `disk-full` drill was
-running, so the last acceptance box stays open.
+running, so the last acceptance box stayed open.
+
+As run (2026-12-18): a node ran from 11:46 UTC (start run `50284786275`). The stop was
+requested at 15:19 and approved after 16:18. In between, at 16:03 UTC (the node was idle:
+the last drill ended about 15:06), the owner's `drill.py evidence alerts` showed
+only `Watchdog` active and an empty history, and `evidence cluster` showed the node and all
+five Kustomizations and the HelmRelease `True`, app ×2 and loadgen `Running` with 0
+restarts. That is one reading, not two five minutes apart; the idle time before it (about
+an hour) covers what a five-minute window would. Chart rules with a 15-minute `for` would
+not show in a short window, but none was pending or active. A second node was launched at
+16:33 and stopped by run `50344615898` at 17:01. On 2026-12-21 no instance and no volume of
+the project existed.
 
 ## 4. GitHub Actions
 
@@ -514,9 +530,9 @@ running, so the last acceptance box stays open.
 - [x] README table generated from the result files (`drills.yml` checks it).
 - [x] Every `runbook_url` opens a real runbook (four rules, four files; checked in CI).
 - [x] After `cleanup`, `verify` reports a healthy node and cluster (7 of 7 runs).
-- [ ] No false alerts when idle (Phase 2 checkpoint, 5 min, repeated at the end). The
-  start checks passed (only `Watchdog`, in both sessions); a clean check at the end is
-  still missing (see Phase 7b, "As run").
+- [x] No false alerts when idle (Phase 2 checkpoint, 5 min, repeated at the end). The
+  start checks passed (only `Watchdog`, in both sessions); the check at the end passed on
+  2026-12-18 (one reading after an hour of idle, see Phase 7b, "As run").
 
 ## 6. Risks
 
