@@ -218,6 +218,94 @@ def test_run_collects_pod_evidence_when_the_inject_names_a_pod(tmp_path):
     assert any(n.endswith("during-pod.jsonl") for n in names)
 
 
+PODS = ("app               app-55d66d5657-2dgn6      Running     true   0\n"
+        "app               loadgen-7f79b997d4-x768w  Running     true   0\n"
+        "flux-system       helm-controller-f99686b7c-dstbd  Running  true  0")
+
+
+class SnapshotAws(FakeAws):
+    def evidence(self, instance, profile, pod="none"):
+        if profile == "cluster":
+            self.calls.append(("evidence", "cluster"))
+            return drill.Invocation("Success", 0, line("section", 0, name="pods", rc=0, text=PODS) + "\n")
+        if profile == "pod":
+            self.calls.append(("evidence", "pod", pod))
+            return drill.Invocation("Success", 0, line("section", 0, name="status", rc=0,
+                                                       text=f"phase=Running account {ACCOUNT}") + "\n")
+        return super().evidence(instance, profile, pod)
+
+
+QUIET = [WATCHDOG], []
+
+
+def test_app_pod_picks_a_running_app_pod_only():
+    assert drill.app_pod(drill.parse_events(line("section", 0, name="pods", rc=0, text=PODS))) == \
+        "app-55d66d5657-2dgn6"
+    crashing = "app  app-1-abcde  CrashLoopBackOff  false  4\napp  loadgen-1-abcde  Running  true  0"
+    assert drill.app_pod(drill.parse_events(line("section", 0, name="pods", rc=0, text=crashing))) is None
+
+
+def test_snapshot_records_quiet_evidence_and_injects_nothing(tmp_path):
+    aws = SnapshotAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, *QUIET)])
+    run = drill.take_snapshot(aws, root=tmp_path, note="idle, right after boot", now=lambda: T0)
+    assert run == "2026-12-17-healthy-1"
+    assert not any(c[0] == "drill" for c in aws.calls)                     # nothing injected
+    assert ("evidence", "pod", "app-55d66d5657-2dgn6") in aws.calls        # the app pod, not loadgen
+    out = tmp_path / "results" / "evidence" / run
+    names = sorted(f.name for f in out.iterdir())
+    assert names == ["01-before-alerts.jsonl", "02-cluster.jsonl", "03-node.jsonl", "04-pod.jsonl",
+                     "05-after-alerts.jsonl", "snapshot.jsonl"]
+    assert ACCOUNT not in "".join(f.read_text() for f in out.iterdir())    # redacted
+    assert json.loads((out / "snapshot.jsonl").read_text())["note"] == "idle, right after boot"
+    assert (tmp_path / "results" / "raw" / run).is_dir()
+    assert not list((tmp_path / "results").glob("*.json"))                 # no results/<run>.json
+    again = drill.take_snapshot(SnapshotAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, *QUIET)]),
+                                root=tmp_path, now=lambda: T0)
+    assert again == "2026-12-17-healthy-2"
+
+
+def test_snapshot_waits_for_a_quiet_start(tmp_path):
+    recent = [{"alert": A, "state": "firing", "intervals": [[ts(-60), ts(-10)]]}]
+    aws = SnapshotAws(alerts_seq=[alerts_out(0, [WATCHDOG], recent), alerts_out(30, *QUIET),
+                                  alerts_out(60, *QUIET)])
+    run = drill.take_snapshot(aws, root=tmp_path, now=lambda: T0)
+    assert [c for c in aws.calls if c == ("evidence", "alerts")] == [("evidence", "alerts")] * 3
+    before = (tmp_path / "results" / "evidence" / run / "01-before-alerts.jsonl").read_text()
+    assert A not in before                                                   # the quiet one is kept
+
+
+def test_snapshot_is_refused_when_an_alert_fires_meanwhile(tmp_path):
+    aws = SnapshotAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, [WATCHDOG, pending(50)], [])])
+    with pytest.raises(drill.DrillError, match="not a healthy snapshot"):
+        drill.take_snapshot(aws, root=tmp_path, now=lambda: T0)
+    assert not (tmp_path / "results" / "evidence").exists()                  # nothing published
+    assert (tmp_path / "results" / "raw" / "2026-12-17-healthy-1").is_dir()  # kept for inspection
+
+
+def test_snapshot_note_is_redacted_like_the_rest(tmp_path):
+    aws = SnapshotAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, *QUIET)])
+    run = drill.take_snapshot(aws, root=tmp_path, now=lambda: T0,
+                              note=f"idle, mail someone@example.com, account {ACCOUNT}")
+    published = (tmp_path / "results" / "evidence" / run / "snapshot.jsonl").read_text()
+    assert "someone@example.com" not in published and ACCOUNT not in published
+    assert "idle" in published
+
+
+def test_snapshot_is_refused_when_an_evidence_call_fails(tmp_path):
+    class NodeFails(SnapshotAws):
+        def evidence(self, instance, profile, pod="none"):
+            if profile == "node":
+                self.calls.append(("evidence", "node"))
+                return drill.Invocation("Failed", 1, line("error", 0, reason="boom") + "\n")
+            return super().evidence(instance, profile, pod)
+
+    aws = NodeFails(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, *QUIET)])
+    with pytest.raises(drill.DrillError, match="node evidence failed"):
+        drill.take_snapshot(aws, root=tmp_path, now=lambda: T0)
+    assert not (tmp_path / "results" / "evidence").exists()
+    assert ("evidence", "pod", "app-55d66d5657-2dgn6") not in aws.calls      # stopped at the node
+
+
 def test_run_stops_when_a_poll_of_the_wait_fails(tmp_path):
     copy_expected(tmp_path)
     aws = FakeAws(alerts_seq=[alerts_out(-10, [])])
