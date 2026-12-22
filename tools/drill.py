@@ -12,7 +12,8 @@ Usage (the owner, in WSL, with the operator profile from the bootstrap output):
     (up to 17 minutes) until Watchdog fires and the 15-minute alert history is empty
  2. drill <drill> inject: t_inject is the `injected` record's timestamp
  3. evidence alerts every 10 s until every expected alert fires (or a timeout); then, with the
-    fault still in place, evidence node, and evidence pod for the pod the inject names
+    fault still in place, one round of what a triage reads: evidence cluster, changes, node and
+    every app pod. An error or Ctrl-C in steps 2 and 3 runs the cleanup before the tool stops
  4. drill <drill> cleanup (t_mitigated), then verify (health after cleanup)
  5. evidence alerts every 10 s until the expected alerts are gone
  6. evidence alerts (with the 15-minute history) and cluster after
@@ -20,8 +21,8 @@ Usage (the owner, in WSL, with the operator profile from the bootstrap output):
     results/evidence/<run>/, and results/<run>.json is written from the redacted copies
 
 `snapshot` injects nothing. It waits for the same quiet start as `run` (Watchdog firing, no other
-alert in the 15-minute history), then takes evidence cluster, node and pod (a running app pod) and
-alerts again afterwards. If anything fired meanwhile it is not a healthy snapshot: nothing is
+alert in the 15-minute history), then takes the same round (cluster, changes, node, every app pod)
+and alerts again afterwards. If anything fired meanwhile it is not a healthy snapshot: nothing is
 published and the raw output stays in results/raw/<run>/. Otherwise tools/redact.py copies it to
 results/evidence/<run>/ (<date>-healthy-<n>, no results/<run>.json: there is nothing to measure).
 --note is kept in snapshot.jsonl: what the cluster was doing (Brief 10 wants five snapshots at
@@ -72,6 +73,7 @@ HOLD_MAX_SECONDS = 480
 # second. Wait for both, a little longer than the history window.
 READY_POLL_SECONDS = 30
 READY_TIMEOUT_SECONDS = 17 * 60
+BUSY, BUSY_TRIES = 4, 18  # node/drill.sh exits 4 while another drill step runs: wait about 4 minutes
 POD_NAME = re.compile(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?")  # DNS-1123, as node/evidence.sh checks it
 TERMINAL = {"Success", "Failed", "Cancelled", "TimedOut", "Cancelling", "Undeliverable", "Terminated",
             "DeliveryTimedOut", "ExecutionTimedOut"}
@@ -396,6 +398,23 @@ def owner_hold(max_seconds: float, stdin=None, clock=time.monotonic) -> float:
     return clock() - began
 
 
+def clean_up_early(aws: Aws, inst: str, drill: str, rec: Recorder) -> None:
+    """The cleanup of a run that stops before its normal end. It never raises, so that the caller
+    reports the first error, and it says so when the fault may still be in place."""
+    log(f"stopped early: {drill} cleanup")
+    try:
+        for _ in range(BUSY_TRIES):  # an inject interrupted here still runs on the node, up to 2 minutes
+            cln = aws.drill(inst, drill, "cleanup")
+            if cln.code != BUSY:
+                break
+            aws.sleep(POLL_SECONDS)
+        rec.save("cleanup", cln)
+        problem = "" if cln.code == 0 else f"exit {cln.code}"
+    except (Exception, KeyboardInterrupt) as e:  # a second Ctrl-C too
+        problem = str(e) or type(e).__name__
+    log(f"cleanup failed ({problem}): the fault may still be in place" if problem else "cleanup ran")
+
+
 def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, now=utc_now,
               hold=None, clock=time.monotonic) -> dict:
     """hold: called once the alerts fire, with the longest wait allowed; it returns the
@@ -418,33 +437,39 @@ def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, n
     before = wait_ready(aws, inst, before, clock)
     rec.save("before-alerts", before)
 
-    log(f"{drill} inject")
-    inj = aws.drill(inst, drill, "inject")
-    rec.save("inject", inj)
-    if inj.code != 0:
-        rec.save("cleanup", aws.drill(inst, drill, "cleanup"))
-        raise DrillError(f"inject failed (exit {inj.code}); cleanup ran; see {rec.raw}")
-    start = parse_ts((first(inj.events, "inject_start") or first(inj.events, "injected") or {}).get("ts"))
-    t_inject = parse_ts((first(inj.events, "injected") or {}).get("ts"))
-    log(f"injected at {iso(t_inject)}; waiting for {', '.join(alerts)}")
+    def kept(name: str, inv: Invocation) -> None:
+        """Save one profile; a failed one leaves a gap in the evidence, but the cleanup comes first."""
+        rec.save(name, inv)
+        if inv.status != "Success" or inv.code != 0:
+            log(f"{name} evidence failed ({inv.status}, exit {inv.code})")
 
     detect_timeout = 2 * expected["detection_seconds"]["max"] + 60
-    _, seen, fired = wait_alerts(aws, inst, rec, "poll-firing", alerts, True, detect_timeout)
-    log("all expected alerts firing" if fired else f"timeout: only {sorted(seen) or 'none'} fired")
+    try:
+        log(f"{drill} inject")
+        inj = aws.drill(inst, drill, "inject")
+        rec.save("inject", inj)
+        if inj.code != 0:
+            raise DrillError(f"inject failed (exit {inj.code}); see {rec.raw}")
+        start = parse_ts((first(inj.events, "inject_start") or first(inj.events, "injected") or {}).get("ts"))
+        t_inject = parse_ts((first(inj.events, "injected") or {}).get("ts"))
+        log(f"injected at {iso(t_inject)}; waiting for {', '.join(alerts)}")
 
-    # The fault is still in place: this is the evidence a triage would read, and it is where
-    # the signal that separates a confuser from its look-alike lives (du and lsof for the disk,
-    # the pod's last state and events for the restarts).
-    rec.save("during-node", aws.evidence(inst, "node"))
-    target = (first(inj.events, "injected") or {}).get("target", "")
-    if POD_NAME.fullmatch(target):
-        rec.save("during-pod", aws.evidence(inst, "pod", target))
+        _, seen, fired = wait_alerts(aws, inst, rec, "poll-firing", alerts, True, detect_timeout)
+        log("all expected alerts firing" if fired else f"timeout: only {sorted(seen) or 'none'} fired")
 
-    if hold and fired:
-        began = now()
-        held = hold(HOLD_MAX_SECONDS)
-        rec.note("hold", {"ts": iso(began), "event": "hold", "seconds": round(held, 1)})
-        log(f"held {held:.0f} s before cleanup")
+        # The fault is still in place: this is the evidence a triage would read, and it is where
+        # the signal that separates a confuser from its look-alike lives (du and lsof for the disk,
+        # the pod's last state and events for the restarts, the Service's target port for the release).
+        triage_evidence(aws, inst, kept, "during-")
+
+        if hold and fired:
+            began = now()
+            held = hold(HOLD_MAX_SECONDS)
+            rec.note("hold", {"ts": iso(began), "event": "hold", "seconds": round(held, 1)})
+            log(f"held {held:.0f} s before cleanup")
+    except BaseException:  # a failed inject, a failed AWS call or Ctrl-C: do not leave the fault in place
+        clean_up_early(aws, inst, drill, rec)
+        raise
 
     log(f"{drill} cleanup")
     cln = aws.drill(inst, drill, "cleanup")
@@ -468,16 +493,27 @@ def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, n
     return result
 
 
-def app_pod(events: list[dict]) -> str | None:
-    """A running pod of the app deployment, from the cluster profile's pods section."""
-    for e in events:
-        if e.get("event") == "section" and e.get("name") == "pods":
-            for row in e.get("text", "").splitlines():
-                p = row.split()
-                if len(p) >= 3 and p[0] == "app" and p[1].startswith("app-") and p[2] == "Running" \
-                        and POD_NAME.fullmatch(p[1]):
-                    return p[1]
-    return None
+def app_pods(events: list[dict]) -> list[str]:
+    """Every pod of the app deployment, in name order, from the cluster profile's pods section."""
+    rows = [row.split() for e in events if e.get("event") == "section" and e.get("name") == "pods"
+            for row in e.get("text", "").splitlines()]
+    return sorted({p[1] for p in rows if len(p) >= 2 and p[0] == "app" and p[1].startswith("app-")
+                   and POD_NAME.fullmatch(p[1])})
+
+
+def triage_evidence(aws: Aws, inst: str, take, prefix: str = "") -> None:
+    """One round of what a triage reads: the cluster, the recent changes, the node and every app
+    pod. The same profiles for every drill and every snapshot, so that the set of files never tells
+    one kind of incident from another. take(name, invocation) keeps each profile."""
+    cluster = aws.evidence(inst, "cluster")
+    take(f"{prefix}cluster", cluster)
+    for profile in ("changes", "node"):
+        take(f"{prefix}{profile}", aws.evidence(inst, profile))
+    pods = app_pods(cluster.events)
+    if not pods:
+        log("no app pod in the cluster profile: no pod evidence")
+    for n, pod in enumerate(pods, 1):
+        take(f"{prefix}pod-{n}", aws.evidence(inst, "pod", pod))
 
 
 def next_snapshot_id(results: Path, today: str) -> str:
@@ -496,21 +532,14 @@ def take_snapshot(aws: Aws, root: Path = ROOT, note: str = "", now=utc_now, cloc
     rec.save("before-alerts", wait_ready(aws, inst, aws.evidence(inst, "alerts"), clock))
     rec.note("snapshot", {"ts": iso(now()), "event": "snapshot", "run": run_id, "note": note})
 
-    def taken(name: str, inv: Invocation) -> Invocation:
+    def taken(name: str, inv: Invocation) -> None:
         """Save one profile; a failed call is no evidence of a healthy cluster."""
         rec.save(name, inv)
         if inv.status != "Success" or inv.code != 0:
             raise DrillError(f"{name} evidence failed ({inv.status}, exit {inv.code}); "
                              f"nothing published, raw output in {rec.raw}")
-        return inv
 
-    cluster = taken("cluster", aws.evidence(inst, "cluster"))
-    taken("node", aws.evidence(inst, "node"))
-    pod = app_pod(cluster.events)
-    if pod:
-        taken("pod", aws.evidence(inst, "pod", pod))
-    else:
-        log("no running app pod in the cluster profile: no pod evidence")
+    triage_evidence(aws, inst, taken)
     after = aws.evidence(inst, "alerts")
     rec.save("after-alerts", after)
     loud = sorted({a["alert"] for a in active(after.events) if a.get("alert") and a["alert"] != "Watchdog"})
