@@ -179,51 +179,15 @@ def test_run_waits_until_the_alert_history_is_quiet(tmp_path):
     assert "AppHighErrorRate" not in before
 
 
-def test_run_collects_node_evidence_while_the_fault_is_in_place(tmp_path):
-    copy_expected(tmp_path)
-    aws = FakeAws()
-    result = drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0)
-    calls = [c for c in aws.calls if c[0] == "evidence" and c[1] != "alerts"] \
-        + [c for c in aws.calls if c[0] == "drill"]
-    order = [c[1] if c[0] == "evidence" else c[2] for c in aws.calls if c in calls]
-    assert order.index("node") < order.index("cleanup")        # before the fault is removed
-    assert "pod" not in order                                    # disk-full names no pod
-    names = [f.name for f in (tmp_path / "results" / "evidence" / result["run"]).iterdir()]
-    assert any(n.endswith("during-node.jsonl") for n in names)
-    assert not any(n.endswith("during-pod.jsonl") for n in names)
-
-
-def test_run_collects_pod_evidence_when_the_inject_names_a_pod(tmp_path):
-    copy_expected(tmp_path, "oom-kill")
-
-    class PodAws(FakeAws):
-        def drill(self, instance, name, step):
-            inv = super().drill(instance, name, step)
-            if step == "inject":
-                return drill.Invocation(inv.status, inv.code, inv.stdout.replace(
-                    '"avail_pct": "3"', '"avail_pct": "3", "target": "app-7d9f-abcde"'))
-            return inv
-
-        def evidence(self, instance, profile, pod="none"):
-            if profile == "pod":
-                self.calls.append(("pod-name", pod))
-            return super().evidence(instance, profile, pod)
-
-    aws = PodAws()
-    # oom-kill waits for AppPodRestarting: reuse the disk-full alert script with that name
-    aws.alerts_seq = [s.replace("DrillFilesystemAlmostFull", "AppPodRestarting") for s in aws.alerts_seq]
-    result = drill.run_drill(aws, "oom-kill", root=tmp_path, now=lambda: T0)
-    assert ("pod-name", "app-7d9f-abcde") in aws.calls
-    names = [f.name for f in (tmp_path / "results" / "evidence" / result["run"]).iterdir()]
-    assert any(n.endswith("during-pod.jsonl") for n in names)
-
-
-PODS = ("app               app-55d66d5657-2dgn6      Running     true   0\n"
+PODS = ("app               app-55d66d5657-9xk2p      Running     false  4\n"
+        "app               app-55d66d5657-2dgn6      Running     true   0\n"
         "app               loadgen-7f79b997d4-x768w  Running     true   0\n"
         "flux-system       helm-controller-f99686b7c-dstbd  Running  true  0")
 
 
-class SnapshotAws(FakeAws):
+class PodsAws(FakeAws):
+    """The same script on a cluster whose pods section names two app pods."""
+
     def evidence(self, instance, profile, pod="none"):
         if profile == "cluster":
             self.calls.append(("evidence", "cluster"))
@@ -235,39 +199,128 @@ class SnapshotAws(FakeAws):
         return super().evidence(instance, profile, pod)
 
 
+def test_run_collects_a_whole_triage_round_while_the_fault_is_in_place(tmp_path):
+    copy_expected(tmp_path)
+    aws = PodsAws()
+    result = drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0)
+    steps = [c[2] if c[0] == "drill" else " ".join(c[1:]) for c in aws.calls if c != ("evidence", "alerts")]
+    assert steps == ["cluster", "inject",
+                     "cluster", "changes", "node", "pod app-55d66d5657-2dgn6", "pod app-55d66d5657-9xk2p",
+                     "cleanup", "verify", "cluster"]
+    names = sorted(f.name for f in (tmp_path / "results" / "evidence" / result["run"]).iterdir())
+    assert names == ["01-before-cluster.jsonl", "02-before-alerts.jsonl", "03-inject.jsonl",
+                     "04-during-cluster.jsonl", "05-during-changes.jsonl", "06-during-node.jsonl",
+                     "07-during-pod-1.jsonl", "08-during-pod-2.jsonl", "09-cleanup.jsonl", "10-verify.jsonl",
+                     "11-after-alerts.jsonl", "12-after-cluster.jsonl", "poll-firing.jsonl", "poll-resolved.jsonl"]
+
+
+def test_a_failed_profile_is_logged_and_the_run_goes_on(tmp_path, capsys):
+    class ChangesFail(PodsAws):
+        def evidence(self, instance, profile, pod="none"):
+            if profile == "changes":
+                self.calls.append(("evidence", "changes"))
+                return drill.Invocation("Failed", 1, "")
+            return super().evidence(instance, profile, pod)
+
+    copy_expected(tmp_path)
+    aws = ChangesFail()
+    result = drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0)
+    assert "during-changes evidence failed (Failed, exit 1)" in capsys.readouterr().out
+    assert result["within_max"] == {"detection": True, "resolve": True}
+    assert [c[2] for c in aws.calls if c[0] == "drill"] == ["inject", "cleanup", "verify"]
+
+
+@pytest.mark.parametrize("error", [drill.DrillError("aws ssm failed: connection reset"), KeyboardInterrupt()])
+@pytest.mark.parametrize("where", ["inject", "changes"])
+@pytest.mark.parametrize(("cleanup", "message"), [
+    (0, "cleanup ran"),
+    (1, "cleanup failed (exit 1): the fault may still be in place"),
+    (drill.DrillError("aws ssm failed: no route"), "no route): the fault may still be in place"),
+    (KeyboardInterrupt(), "cleanup failed (KeyboardInterrupt): the fault may still be in place"),
+])
+def test_an_error_from_the_inject_on_runs_the_cleanup(tmp_path, capsys, error, where, cleanup, message):
+    class Breaks(PodsAws):
+        def evidence(self, instance, profile, pod="none"):
+            if profile == where:
+                raise error
+            return super().evidence(instance, profile, pod)
+
+        def drill(self, instance, name, step):
+            inv = super().drill(instance, name, step)
+            if step == where:
+                raise error
+            if step == "cleanup" and cleanup != 0:
+                if isinstance(cleanup, BaseException):
+                    raise cleanup
+                return drill.Invocation("Failed", cleanup, inv.stdout)
+            return inv
+
+    copy_expected(tmp_path)
+    aws = Breaks()
+    with pytest.raises(type(error)) as caught:
+        drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0)
+    assert caught.value is error                                             # the first error, not the cleanup's
+    assert [c[2] for c in aws.calls if c[0] == "drill"] == ["inject", "cleanup"]
+    assert message in capsys.readouterr().out
+    assert not (tmp_path / "results" / "evidence").exists()                  # nothing published
+
+
+@pytest.mark.parametrize(("busy", "calls", "message"), [
+    (2, 3, "cleanup ran"),                                                   # the inject ended meanwhile
+    (99, drill.BUSY_TRIES, "cleanup failed (exit 4): the fault may still be in place"),
+])
+def test_the_cleanup_waits_for_an_inject_that_still_runs_on_the_node(tmp_path, capsys, busy, calls, message):
+    class StillInjecting(FakeAws):
+        left = busy
+
+        def drill(self, instance, name, step):
+            inv = super().drill(instance, name, step)
+            if step == "inject":
+                raise KeyboardInterrupt
+            self.left -= 1
+            return inv if self.left < 0 else drill.Invocation("Failed", 4, "")
+
+    copy_expected(tmp_path)
+    aws = StillInjecting()
+    with pytest.raises(KeyboardInterrupt):
+        drill.run_drill(aws, "disk-full", root=tmp_path, now=lambda: T0)
+    assert [c[2] for c in aws.calls if c[0] == "drill"] == ["inject"] + ["cleanup"] * calls
+    assert message in capsys.readouterr().out
+    assert "exit 4" in (ROOT / "node" / "drill.sh").read_text(encoding="utf-8")
+
+
 QUIET = [WATCHDOG], []
 
 
-def test_app_pod_picks_a_running_app_pod_only():
-    assert drill.app_pod(drill.parse_events(line("section", 0, name="pods", rc=0, text=PODS))) == \
-        "app-55d66d5657-2dgn6"
-    crashing = "app  app-1-abcde  CrashLoopBackOff  false  4\napp  loadgen-1-abcde  Running  true  0"
-    assert drill.app_pod(drill.parse_events(line("section", 0, name="pods", rc=0, text=crashing))) is None
+def test_app_pods_are_the_pods_of_the_app_deployment_in_name_order():
+    assert drill.app_pods(drill.parse_events(line("section", 0, name="pods", rc=0, text=PODS))) == \
+        ["app-55d66d5657-2dgn6", "app-55d66d5657-9xk2p"]                     # not loadgen, whatever the state
+    assert drill.app_pods(drill.parse_events(line("section", 0, name="nodes", rc=0, text=PODS))) == []
 
 
 def test_snapshot_records_quiet_evidence_and_injects_nothing(tmp_path):
-    aws = SnapshotAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, *QUIET)])
+    aws = PodsAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, *QUIET)])
     run = drill.take_snapshot(aws, root=tmp_path, note="idle, right after boot", now=lambda: T0)
     assert run == "2026-12-17-healthy-1"
     assert not any(c[0] == "drill" for c in aws.calls)                     # nothing injected
-    assert ("evidence", "pod", "app-55d66d5657-2dgn6") in aws.calls        # the app pod, not loadgen
+    assert [c[2] for c in aws.calls if c[1] == "pod"] == ["app-55d66d5657-2dgn6", "app-55d66d5657-9xk2p"]
     out = tmp_path / "results" / "evidence" / run
     names = sorted(f.name for f in out.iterdir())
-    assert names == ["01-before-alerts.jsonl", "02-cluster.jsonl", "03-node.jsonl", "04-pod.jsonl",
-                     "05-after-alerts.jsonl", "snapshot.jsonl"]
+    assert names == ["01-before-alerts.jsonl", "02-cluster.jsonl", "03-changes.jsonl", "04-node.jsonl",
+                     "05-pod-1.jsonl", "06-pod-2.jsonl", "07-after-alerts.jsonl", "snapshot.jsonl"]
     assert ACCOUNT not in "".join(f.read_text() for f in out.iterdir())    # redacted
     assert json.loads((out / "snapshot.jsonl").read_text())["note"] == "idle, right after boot"
     assert (tmp_path / "results" / "raw" / run).is_dir()
     assert not list((tmp_path / "results").glob("*.json"))                 # no results/<run>.json
-    again = drill.take_snapshot(SnapshotAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, *QUIET)]),
+    again = drill.take_snapshot(PodsAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, *QUIET)]),
                                 root=tmp_path, now=lambda: T0)
     assert again == "2026-12-17-healthy-2"
 
 
 def test_snapshot_waits_for_a_quiet_start(tmp_path):
     recent = [{"alert": A, "state": "firing", "intervals": [[ts(-60), ts(-10)]]}]
-    aws = SnapshotAws(alerts_seq=[alerts_out(0, [WATCHDOG], recent), alerts_out(30, *QUIET),
-                                  alerts_out(60, *QUIET)])
+    aws = PodsAws(alerts_seq=[alerts_out(0, [WATCHDOG], recent), alerts_out(30, *QUIET),
+                              alerts_out(60, *QUIET)])
     run = drill.take_snapshot(aws, root=tmp_path, now=lambda: T0)
     assert [c for c in aws.calls if c == ("evidence", "alerts")] == [("evidence", "alerts")] * 3
     before = (tmp_path / "results" / "evidence" / run / "01-before-alerts.jsonl").read_text()
@@ -275,7 +328,7 @@ def test_snapshot_waits_for_a_quiet_start(tmp_path):
 
 
 def test_snapshot_is_refused_when_an_alert_fires_meanwhile(tmp_path):
-    aws = SnapshotAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, [WATCHDOG, pending(50)], [])])
+    aws = PodsAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, [WATCHDOG, pending(50)], [])])
     with pytest.raises(drill.DrillError, match="not a healthy snapshot"):
         drill.take_snapshot(aws, root=tmp_path, now=lambda: T0)
     assert not (tmp_path / "results" / "evidence").exists()                  # nothing published
@@ -283,7 +336,7 @@ def test_snapshot_is_refused_when_an_alert_fires_meanwhile(tmp_path):
 
 
 def test_snapshot_note_is_redacted_like_the_rest(tmp_path):
-    aws = SnapshotAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, *QUIET)])
+    aws = PodsAws(alerts_seq=[alerts_out(0, *QUIET), alerts_out(60, *QUIET)])
     run = drill.take_snapshot(aws, root=tmp_path, now=lambda: T0,
                               note=f"idle, mail someone@example.com, account {ACCOUNT}")
     published = (tmp_path / "results" / "evidence" / run / "snapshot.jsonl").read_text()
@@ -292,7 +345,7 @@ def test_snapshot_note_is_redacted_like_the_rest(tmp_path):
 
 
 def test_snapshot_is_refused_when_an_evidence_call_fails(tmp_path):
-    class NodeFails(SnapshotAws):
+    class NodeFails(PodsAws):
         def evidence(self, instance, profile, pod="none"):
             if profile == "node":
                 self.calls.append(("evidence", "node"))

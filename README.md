@@ -319,18 +319,23 @@ after. Alert times come from Prometheus: pending is the alert's `activeAt`, firi
 17 minutes, until `Watchdog` fires (Prometheus is up; a fresh node needs a few minutes) and
 the 15-minute alert history holds no other alert, so one run never leaks into the evidence
 of the next. Runs in a loop therefore need no `sleep` between them. Once the alerts fire, with
-the fault still in place, it also takes `evidence node` and, when the inject names a pod,
-`evidence pod` (`during-node`, `during-pod` in `results/evidence/<run>/`): that is where the
-signal that separates a confuser from its look-alike lives (`du` against `df` and an empty
-`lsof +L1` for `disk-full-visible`, the pod's last state and `Unhealthy` events for the restarts).
+the fault still in place, it also takes one round of what a triage reads: `evidence cluster`,
+`changes`, `node` and `pod` for every app pod (`during-*` in `results/evidence/<run>/`). That is
+where the signal that separates a confuser from its look-alike lives (`du` against `df` and an
+empty `lsof +L1` for `disk-full-visible`, the pod's last state and `Unhealthy` events for the
+restarts), and where a `bad-release` shows at all: the Service's target port. The round is the
+same for every drill, so the set of files never tells one kind of incident from another. Older
+recordings have only `during-node` and `during-pod`, or neither. If a call fails or you press
+Ctrl-C from the inject on, the tool runs the cleanup before it stops, and its last lines say
+whether the cleanup ran or the fault may still be in place.
 
 `snapshot` injects nothing: it records a healthy cluster (Brief 10's no-incident controls). It
-waits for the same quiet start as `run`, then takes `evidence cluster`, `node`, `pod` (a running
-app pod) and `alerts` again afterwards. If an alert fired meanwhile it is not a healthy snapshot:
+waits for the same quiet start as `run`, then takes the same round (`cluster`, `changes`, `node`,
+every app pod) and `alerts` again afterwards. If an alert fired meanwhile it is not a healthy snapshot:
 nothing is published (the raw output stays in `results/raw/`). Otherwise the redacted copy is
 `results/evidence/<date>-healthy-<n>/`; `--note` is kept in `snapshot.jsonl` and **is published**:
 the redaction works by pattern (addresses, IDs, keys), not by understanding, so write a short
-description of the load and nothing personal. A failed `cluster`, `node` or `pod` call stops it
+description of the load and nothing personal. A failed call of the round stops it
 the same way. Read the first real snapshot (it holds the app pod's last log lines) before you
 commit it. There is no
 `results/<run>.json` and no table row: there is nothing to time. Take them at different moments
