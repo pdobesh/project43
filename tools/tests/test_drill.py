@@ -409,6 +409,23 @@ def test_next_run_id_counts_per_drill(tmp_path):
     assert drill.next_run_id(tmp_path, "disk-full", "2026-12-18", None) == "2026-12-18-disk-full-3"
     assert drill.next_run_id(tmp_path, "oom-kill", "2026-12-18", None) == "2026-12-18-oom-kill-2"
     assert drill.next_run_id(tmp_path, "bad-release", "2026-12-18", 5) == "2026-12-18-bad-release-5"
+    (tmp_path / "2026-12-17-disk-full-visible-7.json").write_text("{}")
+    assert drill.next_run_id(tmp_path, "disk-full", "2026-12-18", None) == "2026-12-18-disk-full-3"
+    assert drill.next_run_id(tmp_path, "disk-full-visible", "2026-12-18", None) == "2026-12-18-disk-full-visible-8"
+
+
+def test_the_number_of_a_stopped_run_is_not_used_again(tmp_path):
+    """Its raw folder is still there, and polls are appended: a run of the same name would mix with it."""
+    copy_expected(tmp_path)
+    stopped = tmp_path / "results" / "raw" / "2026-12-17-disk-full-1" / "poll-firing.jsonl"
+    stopped.parent.mkdir(parents=True)
+    stopped.write_text("left over\n", encoding="utf-8")
+    result = drill.run_drill(FakeAws(), "disk-full", root=tmp_path, now=lambda: T0)
+    assert result["run"] == "2026-12-17-disk-full-2"
+    aws = FakeAws()
+    with pytest.raises(drill.DrillError, match="a run stopped there"):
+        drill.run_drill(aws, "disk-full", root=tmp_path, run=1, now=lambda: T0)
+    assert aws.calls == [] and stopped.read_text(encoding="utf-8") == "left over\n"
 
 
 def test_every_rule_waits_for_one_minute():

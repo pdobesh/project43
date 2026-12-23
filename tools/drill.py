@@ -268,10 +268,12 @@ def seconds(a: datetime | None, b: datetime | None) -> float | None:
 
 
 def next_run_id(results: Path, drill: str, today: str, run: int | None) -> str:
+    """A stopped run leaves results/raw/<run> without a result. Its number is not used again: the
+    polls of the next run would be appended to its files."""
     if run is None:
-        done = list(results.glob(f"*-{drill}-*.json"))
-        run = 1 + max((int(p.stem.rsplit("-", 1)[1]) for p in done if p.stem.rsplit("-", 1)[1].isdigit()),
-                      default=0)
+        names = [p.stem for p in results.glob("*.json")] + [p.name for p in results.glob("raw/*")]
+        found = (re.fullmatch(rf"\d{{4}}-\d\d-\d\d-{re.escape(drill)}-(\d+)", n) for n in names)
+        run = 1 + max((int(m[1]) for m in found if m), default=0)
     return f"{today}-{drill}-{run}"
 
 
@@ -425,6 +427,8 @@ def run_drill(aws: Aws, drill: str, root: Path = ROOT, run: int | None = None, n
     run_id = next_run_id(results, drill, now().strftime("%Y-%m-%d"), run)
     if (results / f"{run_id}.json").exists():
         raise DrillError(f"results/{run_id}.json exists: choose another --run")
+    if (results / "raw" / run_id).exists():
+        raise DrillError(f"results/raw/{run_id} exists, a run stopped there: choose another --run")
     rec = Recorder(results / "raw" / run_id)
     inst = aws.instance()
     log(f"{run_id}: node found, evidence before")
