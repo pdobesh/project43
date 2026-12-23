@@ -2,6 +2,10 @@ name: reaper
 
 # Nightly stop: terraform apply with node_enabled=false, so a forgotten node does not
 # run (and cost) overnight. When the node is already off this changes nothing.
+# GitHub starts scheduled runs hours late: the 02:00 run came between 07:05 and 08:05 UTC on
+# every day from 2026-12-17 to 2026-12-23, and on the 23rd it stopped a node that was 14 minutes
+# old, in the middle of a drill. So a scheduled run leaves a node alone that is younger than
+# three hours. A forgotten node is older when the next run comes, at the latest a day later.
 # Runs unattended in the environment "cleanup" (main only, no reviewers) with the
 # cleanup role, which can terminate tagged instances and write the state but cannot
 # create, start or change anything: if anything else drifted, the apply fails loudly.
@@ -56,12 +60,32 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
           role-session-name: gha-reaper-${{ github.run_id }}
+      - name: leave a young node alone
+        id: age
+        if: github.event_name == 'schedule'
+        run: |
+          # Whatever goes wrong here, the node is stopped: only a launch time that is known and
+          # less than three hours old skips the stop.
+          launched=$(aws ec2 describe-instances \
+            --filters "Name=tag:Project,Values=project43" "Name=instance-state-name,Values=pending,running" \
+            --query 'sort(Reservations[].Instances[].LaunchTime)[-1]' --output text 2>/dev/null) || {
+            # The error itself could name the role, and this log is public.
+            echo "::warning::the launch time could not be read, so the node is stopped whatever its age"
+            launched=""; }
+          if [ -n "$launched" ] && at=$(date -u -d "$launched" +%s 2>/dev/null) &&
+             [ $(( $(date -u +%s) - at )) -lt 10800 ]; then
+            echo "young=true" >> "$GITHUB_OUTPUT"
+            echo "## Reaper: node left alone, it started at $launched, less than three hours ago" \
+              >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: init
+        if: steps.age.outputs.young != 'true'
         env:
           BUCKET: ${{ secrets.TF_STATE_BUCKET }}
           REGION: ${{ vars.AWS_REGION }}
         run: terraform init -lockfile=readonly -backend-config="bucket=$BUCKET" -backend-config="region=$REGION"
       - name: apply node_enabled=false
+        if: steps.age.outputs.young != 'true'
         run: |
           started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           terraform apply -lock-timeout=5m -no-color -auto-approve -var="node_enabled=false" >/dev/null \
