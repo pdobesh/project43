@@ -118,7 +118,7 @@ On and off (`node_enabled`, default `false`):
 | Start | `python tools/session.py start`: runs `session.yml` with `start` (you approve it in `infra`), then waits until the node runs and its SSM agent is online |
 | Stop | `python tools/session.py stop` |
 | State | `python tools/session.py status` (read-only AWS calls) |
-| Nightly | `reaper.yml` at 23:00 UTC applies `node_enabled=false` with the cleanup role |
+| Nightly | `reaper.yml` applies `node_enabled=false` with the cleanup role. Scheduled at 23:00 and 02:00 UTC, but GitHub starts both hours late, the second one between 07:05 and 08:05 UTC. These scheduled runs leave a node alone that is younger than three hours; a manual run always stops it |
 
 Every start is a fresh node at the commit of the run: `user_data` installs Flux from that
 commit (`git_commit`, a full SHA from `github.sha`, never an input), then Flux syncs
