@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "run": "2026-12-22-disk-full-5",
+  "drill": "disk-full",
+  "t_inject": "2026-12-22T19:00:55.687Z",
+  "killed_at": null,
+  "t_mitigated": "2026-12-22T19:02:39.036Z",
+  "mitigated_by": "mitigated",
+  "alerts": {
+    "DrillFilesystemAlmostFull": {
+      "pending": "2026-12-22T19:01:18.002Z",
+      "firing": "2026-12-22T19:02:18.002Z",
+      "resolved": "2026-12-22T19:02:40.000Z",
+      "resolved_from": "history",
+      "seconds": {
+        "inject_to_firing": 82.3,
+        "firing_to_mitigated": 21.0,
+        "mitigated_to_resolved": 1.0
+      },
+      "checked": {
+        "to_firing": 82.3,
+        "to_resolved": 1.0
+      }
+    }
+  },
+  "expected": {
+    "detection_seconds": {
+      "expected": 105,
+      "max": 180
+    },
+    "resolve_seconds": {
+      "expected": 45,
+      "max": 90
+    },
+    "detect_from": "injected",
+    "resolve_from": "mitigated"
+  },
+  "within_max": {
+    "detection": true,
+    "resolve": true
+  },
+  "detected": true,
+  "resolved_in_time": true,
+  "held_seconds": null,
+  "health_after_cleanup": true,
+  "leftovers_after_cleanup": "none",
+  "evidence": "results/evidence/2026-12-22-disk-full-5/"
+}

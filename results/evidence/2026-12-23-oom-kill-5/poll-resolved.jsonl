@@ -1,0 +1,20 @@
+{"event": "poll", "n": 1, "seconds": 4.3}
+{"ts":"2026-12-23T11:13:41.299Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-23T11:13:41.393Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-23T08:09:01.850867152Z\",\"on\":\"\"}\n{\"alert\":\"AppPodRestarting\",\"state\":\"firing\",\"since\":\"2026-12-23T11:11:54.357232897Z\",\"on\":\"namespace=app,pod=app-69c6bdcbdd-bxlng\"}"}
+{"ts":"2026-12-23T11:13:41.481Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"firing\",\"intervals\":[[\"2026-12-23T11:13:01Z\",\"2026-12-23T11:13:41Z\"]]}\n{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-23T11:12:01Z\",\"2026-12-23T11:12:51Z\"]]}"}
+{"ts":"2026-12-23T11:13:41.484Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 2, "seconds": 4.1}
+{"ts":"2026-12-23T11:13:56.503Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-23T11:13:56.589Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-23T08:09:01.850867152Z\",\"on\":\"\"}\n{\"alert\":\"AppPodRestarting\",\"state\":\"firing\",\"since\":\"2026-12-23T11:11:54.357232897Z\",\"on\":\"namespace=app,pod=app-69c6bdcbdd-bxlng\"}"}
+{"ts":"2026-12-23T11:13:56.678Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"firing\",\"intervals\":[[\"2026-12-23T11:12:56Z\",\"2026-12-23T11:13:56Z\"]]}\n{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-23T11:11:56Z\",\"2026-12-23T11:12:46Z\"]]}"}
+{"ts":"2026-12-23T11:13:56.681Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 3, "seconds": 4.7}
+{"ts":"2026-12-23T11:14:10.736Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-23T11:14:10.826Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-23T08:09:01.850867152Z\",\"on\":\"\"}\n{\"alert\":\"AppPodRestarting\",\"state\":\"firing\",\"since\":\"2026-12-23T11:11:54.357232897Z\",\"on\":\"namespace=app,pod=app-69c6bdcbdd-bxlng\"}"}
+{"ts":"2026-12-23T11:14:10.913Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"firing\",\"intervals\":[[\"2026-12-23T11:13:00Z\",\"2026-12-23T11:14:10Z\"]]}\n{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-23T11:12:00Z\",\"2026-12-23T11:12:50Z\"]]}"}
+{"ts":"2026-12-23T11:14:10.916Z","event":"end","profile":"alerts"}
+{"event": "poll", "n": 4, "seconds": 6.1}
+{"ts":"2026-12-23T11:14:26.620Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-23T11:14:26.703Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-23T08:09:01.850867152Z\",\"on\":\"\"}"}
+{"ts":"2026-12-23T11:14:26.791Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"firing\",\"intervals\":[[\"2026-12-23T11:12:56Z\",\"2026-12-23T11:14:16Z\"]]}\n{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-23T11:11:56Z\",\"2026-12-23T11:12:46Z\"]]}"}
+{"ts":"2026-12-23T11:14:26.795Z","event":"end","profile":"alerts"}

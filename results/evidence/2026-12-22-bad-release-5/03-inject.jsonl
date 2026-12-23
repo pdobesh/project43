@@ -1,0 +1,4 @@
+{"ts":"2026-12-22T17:57:21.154Z","event":"start","drill":"bad-release","step":"inject"}
+{"ts":"2026-12-22T17:57:21.492Z","event":"inject_start","drill":"bad-release","applied_revision":"main@sha1:e38527147aa252bf2e23ff77c53b0c9bd0ff3d39"}
+{"ts":"2026-12-22T17:57:21.861Z","event":"injected","drill":"bad-release","target_port":"8081","flux_app_suspended":"true"}
+{"ts":"2026-12-22T17:57:21.864Z","event":"end","drill":"bad-release","step":"inject","rc":"0"}

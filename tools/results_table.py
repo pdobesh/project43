@@ -50,7 +50,7 @@ def stat(values: list[float]) -> str:
     if not values:
         return "–"
     med = statistics.median(values)
-    return f"{med:.0f} ({min(values):.0f}–{max(values):.0f})"
+    return f"{round(med)} ({round(min(values))}–{round(max(values))})"  # not :.0f, which prints -0
 
 
 def table(runs: list[dict]) -> str:

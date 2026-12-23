@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "run": "2026-12-22-disk-full-visible-1",
+  "drill": "disk-full-visible",
+  "t_inject": "2026-12-22T17:39:22.198Z",
+  "killed_at": null,
+  "t_mitigated": "2026-12-22T17:41:07.704Z",
+  "mitigated_by": "mitigated",
+  "alerts": {
+    "DrillFilesystemAlmostFull": {
+      "pending": "2026-12-22T17:39:48.002Z",
+      "firing": "2026-12-22T17:40:48.002Z",
+      "resolved": "2026-12-22T17:41:15.000Z",
+      "resolved_from": "history",
+      "seconds": {
+        "inject_to_firing": 85.8,
+        "firing_to_mitigated": 19.7,
+        "mitigated_to_resolved": 7.3
+      },
+      "checked": {
+        "to_firing": 85.8,
+        "to_resolved": 7.3
+      }
+    }
+  },
+  "expected": {
+    "detection_seconds": {
+      "expected": 105,
+      "max": 180
+    },
+    "resolve_seconds": {
+      "expected": 45,
+      "max": 90
+    },
+    "detect_from": "injected",
+    "resolve_from": "mitigated"
+  },
+  "within_max": {
+    "detection": true,
+    "resolve": true
+  },
+  "detected": true,
+  "resolved_in_time": true,
+  "held_seconds": null,
+  "health_after_cleanup": true,
+  "leftovers_after_cleanup": "none",
+  "evidence": "results/evidence/2026-12-22-disk-full-visible-1/"
+}

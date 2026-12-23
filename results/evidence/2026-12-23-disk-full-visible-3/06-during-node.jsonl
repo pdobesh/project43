@@ -1,0 +1,10 @@
+{"ts":"2026-12-23T09:16:47.059Z","event":"start","profile":"node","pod":"none"}
+{"ts":"2026-12-23T09:16:47.062Z","event":"section","name":"load","rc":"0","text":"0.25 0.17 0.17 1/631 34969"}
+{"ts":"2026-12-23T09:16:47.066Z","event":"section","name":"memory","rc":"0","text":"               total        used        free      shared  buff/cache   available\nMem:            7779        2256        1594           4        3928        5257\nSwap:              0           0           0"}
+{"ts":"2026-12-23T09:16:47.075Z","event":"section","name":"disk","rc":"0","text":"Filesystem     Type  Size  Used Avail Use% Mounted on\n/dev/nvme0n1p1 xfs    30G  6.4G   24G  22% /\nFilesystem     Type  Size  Used Avail Use% Mounted on\n/dev/loop0     ext4  974M  919M   39M  96% /var/lib/rl-drill\n919M\t/var/lib/rl-drill/data-export.tmp\n919M\t/var/lib/rl-drill\n16K\t/var/lib/rl-drill/lost+found"}
+{"ts":"2026-12-23T09:16:47.150Z","event":"section","name":"deleted-open-files","rc":"0","text":"COMMAND    PID USER   FD   TYPE DEVICE SIZE/OFF NLINK NODE NAME\ndbus-brok 2488 dbus   12u   REG    0,1  2097152     0 1033 /memfd:dbus-broker-log (deleted)"}
+{"ts":"2026-12-23T09:16:47.158Z","event":"section","name":"oom-kills","rc":"1","text":""}
+{"ts":"2026-12-23T09:16:47.166Z","event":"section","name":"top-memory","rc":"0","text":"    PID COMMAND           RSS\n   2934 k3s-server      988808\n   8160 prometheus      444132\n   7857 grafana         363408\n   2999 containerd      194732\n   4788 kustomize-contr 126440\n   4708 source-controll 91080\n   6819 python          90644\n   6847 python          89912\n   4440 helm-controller 82312"}
+{"ts":"2026-12-23T09:16:47.180Z","event":"section","name":"clock","rc":"0","text":"System time     : 0.000002028 seconds slow of NTP time\nLeap status     : Normal"}
+{"ts":"2026-12-23T09:16:47.188Z","event":"section","name":"drill-unit","rc":"3","text":"inactive"}
+{"ts":"2026-12-23T09:16:47.191Z","event":"end","profile":"node"}

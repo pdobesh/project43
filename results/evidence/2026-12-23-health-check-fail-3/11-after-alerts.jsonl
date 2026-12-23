@@ -1,0 +1,4 @@
+{"ts":"2026-12-23T09:50:01.230Z","event":"start","profile":"alerts","pod":"none"}
+{"ts":"2026-12-23T09:50:01.316Z","event":"section","name":"active","rc":"0","text":"{\"alert\":\"Watchdog\",\"state\":\"firing\",\"since\":\"2026-12-23T08:09:01.850867152Z\",\"on\":\"\"}"}
+{"ts":"2026-12-23T09:50:01.405Z","event":"section","name":"history","rc":"0","text":"{\"alert\":\"AppPodRestarting\",\"state\":\"firing\",\"intervals\":[[\"2026-12-23T09:47:01Z\",\"2026-12-23T09:49:51Z\"]]}\n{\"alert\":\"AppPodRestarting\",\"state\":\"pending\",\"intervals\":[[\"2026-12-23T09:46:01Z\",\"2026-12-23T09:46:51Z\"]]}\n{\"alert\":\"KubeDeploymentReplicasMismatch\",\"state\":\"pending\",\"intervals\":[[\"2026-12-23T09:45:41Z\",\"2026-12-23T09:48:01Z\"]]}\n{\"alert\":\"KubePodNotReady\",\"state\":\"pending\",\"intervals\":[[\"2026-12-23T09:45:41Z\",\"2026-12-23T09:48:01Z\"]]}"}
+{"ts":"2026-12-23T09:50:01.408Z","event":"end","profile":"alerts"}

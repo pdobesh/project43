@@ -1,0 +1,10 @@
+{"ts":"2026-12-23T09:44:43.631Z","event":"start","profile":"node","pod":"none"}
+{"ts":"2026-12-23T09:44:43.635Z","event":"section","name":"load","rc":"0","text":"0.12 0.15 0.18 1/629 44190"}
+{"ts":"2026-12-23T09:44:43.639Z","event":"section","name":"memory","rc":"0","text":"               total        used        free      shared  buff/cache   available\nMem:            7779        2233        1585           4        3960        5280\nSwap:              0           0           0"}
+{"ts":"2026-12-23T09:44:43.644Z","event":"section","name":"disk","rc":"0","text":"Filesystem     Type  Size  Used Avail Use% Mounted on\n/dev/nvme0n1p1 xfs    30G  6.4G   24G  22% /"}
+{"ts":"2026-12-23T09:44:43.717Z","event":"section","name":"deleted-open-files","rc":"0","text":"COMMAND    PID USER   FD   TYPE DEVICE SIZE/OFF NLINK NODE NAME\ndbus-brok 2488 dbus   12u   REG    0,1  2097152     0 1033 /memfd:dbus-broker-log (deleted)"}
+{"ts":"2026-12-23T09:44:43.725Z","event":"section","name":"oom-kills","rc":"1","text":""}
+{"ts":"2026-12-23T09:44:43.733Z","event":"section","name":"top-memory","rc":"0","text":"    PID COMMAND           RSS\n   2934 k3s-server      998708\n   8160 prometheus      451864\n   7857 grafana         363472\n   2999 containerd      194920\n   4708 source-controll 91168\n   6819 python          90644\n   6847 python          89956\n   4788 kustomize-contr 89840\n   4440 helm-controller 82600"}
+{"ts":"2026-12-23T09:44:43.742Z","event":"section","name":"clock","rc":"0","text":"System time     : 0.000003186 seconds fast of NTP time\nLeap status     : Normal"}
+{"ts":"2026-12-23T09:44:43.749Z","event":"section","name":"drill-unit","rc":"3","text":"inactive"}
+{"ts":"2026-12-23T09:44:43.752Z","event":"end","profile":"node"}

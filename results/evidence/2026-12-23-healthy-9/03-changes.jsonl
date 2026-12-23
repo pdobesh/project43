@@ -1,0 +1,7 @@
+{"ts":"2026-12-23T09:33:39.836Z","event":"start","profile":"changes","pod":"none"}
+{"ts":"2026-12-23T09:33:39.939Z","event":"section","name":"flux","rc":"0","text":"alerts        main@sha1:e38527147aa252bf2e23ff77c53b0c9bd0ff3d39   2026-12-23T09:29:31Z\napp           main@sha1:e38527147aa252bf2e23ff77c53b0c9bd0ff3d39   2026-12-23T09:29:13Z\nflux-system   main@sha1:e38527147aa252bf2e23ff77c53b0c9bd0ff3d39   2026-12-23T09:27:49Z\nmonitoring    main@sha1:e38527147aa252bf2e23ff77c53b0c9bd0ff3d39   2026-12-23T09:29:13Z\npolicy        main@sha1:e38527147aa252bf2e23ff77c53b0c9bd0ff3d39   2026-12-23T09:25:25Z"}
+{"ts":"2026-12-23T09:33:40.040Z","event":"section","name":"source","rc":"0","text":"project43   main@sha1:e38527147aa252bf2e23ff77c53b0c9bd0ff3d39   2026-12-23T08:07:24Z"}
+{"ts":"2026-12-23T09:33:40.126Z","event":"section","name":"replicasets","rc":"0","text":"app-69c6bdcbdd      2026-12-23T08:07:54Z   2     2     ghcr.io/pdobesh/project43@sha256:178edc51f7b89b3965084dbe0c1eab6f5261e4a3582bbbb01524977cc4569f9f\nloadgen-6f8fbfd6d   2026-12-23T08:07:54Z   1     1     ghcr.io/pdobesh/project43@sha256:178edc51f7b89b3965084dbe0c1eab6f5261e4a3582bbbb01524977cc4569f9f"}
+{"ts":"2026-12-23T09:33:40.213Z","event":"section","name":"services","rc":"0","text":"app   80    http"}
+{"ts":"2026-12-23T09:33:40.307Z","event":"section","name":"app-events","rc":"0","text":""}
+{"ts":"2026-12-23T09:33:40.310Z","event":"end","profile":"changes"}

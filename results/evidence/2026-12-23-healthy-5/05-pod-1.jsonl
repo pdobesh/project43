@@ -1,0 +1,7 @@
+{"ts":"2026-12-23T07:55:22.335Z","event":"start","profile":"pod","pod":"app-69c6bdcbdd-6jcsr"}
+{"ts":"2026-12-23T07:55:22.426Z","event":"section","name":"status","rc":"0","text":"phase=Running node=project43-node started=2026-12-23T07:44:49Z\napp ready=true restarts=0 state={\"running\":{\"startedAt\":\"2026-12-23T07:44:54Z\"}} last=//"}
+{"ts":"2026-12-23T07:55:22.516Z","event":"section","name":"resources","rc":"0","text":"app requests={\"cpu\":\"50m\",\"memory\":\"64Mi\"} limits={\"cpu\":\"500m\",\"memory\":\"128Mi\"}"}
+{"ts":"2026-12-23T07:55:22.609Z","event":"section","name":"events","rc":"0","text":"<nil>                  Normal   Scheduled   <none>\n2026-12-23T07:44:50Z   Normal   Pulling     1\n2026-12-23T07:44:54Z   Normal   Pulled      1\n2026-12-23T07:44:54Z   Normal   Created     1\n2026-12-23T07:44:54Z   Normal   Started     1"}
+{"ts":"2026-12-23T07:55:22.704Z","event":"section","name":"logs","rc":"0","text":"2026-12-23 07:44:54,754 INFO service listening on :8080 version=8ba09d6668cbdde3f4dbab1fb398cb9725de4494 drill_hooks=True"}
+{"ts":"2026-12-23T07:55:22.792Z","event":"section","name":"previous-logs","rc":"1","text":"Error from server (BadRequest): previous terminated container \"app\" in pod \"app-69c6bdcbdd-6jcsr\" not found"}
+{"ts":"2026-12-23T07:55:22.795Z","event":"end","profile":"pod"}

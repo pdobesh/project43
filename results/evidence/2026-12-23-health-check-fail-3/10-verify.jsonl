@@ -1,0 +1,6 @@
+{"ts":"2026-12-23T09:47:31.313Z","event":"start","drill":"health-check-fail","step":"verify"}
+{"ts":"2026-12-23T09:47:31.690Z","event":"state","drill":"health-check-fail","target":"none","restarts_before":"?","injected":"false","flagged":"none"}
+{"ts":"2026-12-23T09:47:31.783Z","event":"section","name":"app-pods","rc":"0","text":"app-69c6bdcbdd-bxlng   true   4     Completed\napp-69c6bdcbdd-lr6nx   true   0     <none>"}
+{"ts":"2026-12-23T09:47:31.879Z","event":"section","name":"probe-events","rc":"0","text":"115s   Warning   Unhealthy   pod/app-69c6bdcbdd-bxlng   Readiness probe failed: HTTP probe failed with statuscode: 503\n116s   Warning   Unhealthy   pod/app-69c6bdcbdd-bxlng   Liveness probe failed: HTTP probe failed with statuscode: 503\n116s   Warning   Unhealthy   pod/app-69c6bdcbdd-bxlng   Readiness probe failed: Get \"http://<private-ip>:8080/health\": dial tcp <private-ip>:8080: connect: connection refused\n88s    Warning   Unhealthy   pod/app-69c6bdcbdd-bxlng   Startup probe failed: HTTP probe failed with statuscode: 503"}
+{"ts":"2026-12-23T09:47:32.514Z","event":"health","ok":"true","nodes_ready":"True","app_ready":"2/2","loadgen_ready":"1/1","flux_not_ready":"none","leftovers":"none"}
+{"ts":"2026-12-23T09:47:32.518Z","event":"end","drill":"health-check-fail","step":"verify","rc":"0"}

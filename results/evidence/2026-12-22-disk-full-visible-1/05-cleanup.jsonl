@@ -1,0 +1,4 @@
+{"ts":"2026-12-22T17:41:07.685Z","event":"start","drill":"disk-full-visible","step":"cleanup"}
+{"ts":"2026-12-22T17:41:07.704Z","event":"mitigated","drill":"disk-full-visible","avail_pct":"98"}
+{"ts":"2026-12-22T17:41:07.730Z","event":"cleaned","drill":"disk-full-visible","mounted":"no","image":"no"}
+{"ts":"2026-12-22T17:41:07.733Z","event":"end","drill":"disk-full-visible","step":"cleanup","rc":"0"}

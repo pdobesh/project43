@@ -260,7 +260,7 @@ root. Nothing takes free-form input:
 
 | Document | Parameters | Runs |
 |---|---|---|
-| `project43-rl-drill` | `Drill` ∈ disk-full, oom-kill, bad-release; `Step` ∈ inject, verify, cleanup | `/opt/rl/node/drill.sh` → `drills/<drill>/<step>.sh` |
+| `project43-rl-drill` | `Drill` ∈ disk-full, oom-kill, bad-release, disk-full-visible, health-check-fail; `Step` ∈ inject, verify, cleanup | `/opt/rl/node/drill.sh` → `drills/<drill>/<step>.sh` |
 | `project43-rl-evidence` | `Profile` ∈ cluster, pod, node, alerts, changes; `Pod` a DNS-1123 name, not starting with `-` (default `none`) | `/opt/rl/node/evidence.sh` |
 
 - The scripts come from the commit the session started at: user_data installs `node/`
@@ -287,9 +287,9 @@ aws ssm get-command-invocation --profile $P --command-id "$cmd" --instance-id "$
   --query StandardOutputContent --output text
 ```
 
-The drills (`disk-full`, `oom-kill`, `bad-release`) and what each step prints are in
+The five drills and what each step prints are in
 [drills/README.md](drills/README.md); each drill's README holds its hypothesis. The
-`flux` check runs all three in kind on every pull request: `oom-kill` and
+`flux` check runs all five in kind on every pull request: `oom-kill` and
 `bad-release` must fire their alerts within the maximum in `expected.json`, and
 `verify` must report a healthy cluster after every `cleanup`.
 
@@ -353,6 +353,14 @@ timeout: nobody pressed Enter, so it says nothing about a response time. Input t
 before the hold starts is discarded, so an early Enter does not end it. Do not run two
 drills on the node at once.
 
+The order matters when the recordings are read later, because one drill leaves traces for the next:
+a pod's restart count stays, its `Unhealthy` events stay for an hour, and the kernel's OOM line stays as
+long as the node. So take the healthy snapshots, the disk drills and `bad-release` first, then
+`health-check-fail`, and `oom-kill` last, an hour later. The recordings of 2026-12-23 were made for
+`project50`: twelve of the thirteen are evaluation tasks there (`healthy-5` is a spare), most of them
+held out, so do not use their evidence to tune an agent, its prompt or its rules. The
+recordings of 2026-12-22 lack the profiles `cluster` and `changes` during the fault.
+
 Phase 7 in one go (about 40 minutes of drills; each run waits until its alerts resolve,
 so the next one starts clean, and the loop stops at the first failed run):
 
@@ -381,15 +389,20 @@ export RL_REDACT_LITERALS="<account ID>,<state bucket name>"
 
 ## Drill results
 
+Resolved is the last 10-second sample in which the alert still fired, so it can lie a few seconds before
+the moment the cleanup reports the fault gone; that gives a small negative value.
+
 <!-- results:begin (tools/results_table.py) -->
 Seconds: median (min–max). Generated from `results/*.json`; do not edit by hand.
 
 | Drill | Alert | Runs | Inject → firing | Firing → mitigated | Mitigated → resolved | Within max | Healthy after |
 |---|---|---|---|---|---|---|---|
-| bad-release | `AppHighErrorRate` | 4 | 93 (86–108) | 99 (14–512) | 46 (37–54) | 4/4 | 4/4 |
-| bad-release | `TargetDown` | 4 | 86 (69–108) | 114 (14–512) | 76 (67–104) | 4/4 | 4/4 |
-| disk-full | `DrillFilesystemAlmostFull` | 4 | 86 (75–92) | 18 (9–509) | 12 (9–23) | 4/4 | 4/4 |
-| oom-kill | `AppPodRestarting` | 4 | 89 (84–109) | 22 (11–29) | 66 (57–76) | 4/4 | 4/4 |
+| bad-release | `AppHighErrorRate` | 6 | 86 (84–108) | 63 (12–512) | 53 (37–74) | 6/6 | 6/6 |
+| bad-release | `TargetDown` | 6 | 86 (69–108) | 63 (12–512) | 78 (67–104) | 6/6 | 6/6 |
+| disk-full | `DrillFilesystemAlmostFull` | 6 | 83 (75–92) | 20 (9–509) | 10 (-4–23) | 6/6 | 6/6 |
+| disk-full-visible | `DrillFilesystemAlmostFull` | 3 | 83 (77–86) | 53 (20–95) | 7 (0–23) | 3/3 | 3/3 |
+| health-check-fail | `AppPodRestarting` | 4 | 76 (68–96) | 46 (20–77) | 158 (143–174) | 4/4 | 4/4 |
+| oom-kill | `AppPodRestarting` | 5 | 89 (82–109) | 27 (11–38) | 60 (50–76) | 5/5 | 5/5 |
 <!-- results:end -->
 
 ## Deploying a new image (owner)
