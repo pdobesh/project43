@@ -1,0 +1,10 @@
+{"ts":"2026-12-22T19:02:29.438Z","event":"start","profile":"node","pod":"none"}
+{"ts":"2026-12-22T19:02:29.441Z","event":"section","name":"load","rc":"0","text":"0.20 0.24 0.20 3/648 45282"}
+{"ts":"2026-12-22T19:02:29.445Z","event":"section","name":"memory","rc":"0","text":"               total        used        free      shared  buff/cache   available\nMem:            7779        2269         138           4        5371        5235\nSwap:              0           0           0"}
+{"ts":"2026-12-22T19:02:29.456Z","event":"section","name":"disk","rc":"0","text":"Filesystem     Type  Size  Used Avail Use% Mounted on\n/dev/nvme0n1p1 xfs    30G  7.3G   23G  25% /\nFilesystem     Type  Size  Used Avail Use% Mounted on\n/dev/loop0     ext4  974M  919M   39M  96% /var/lib/rl-drill\n20K\t/var/lib/rl-drill\n16K\t/var/lib/rl-drill/lost+found"}
+{"ts":"2026-12-22T19:02:29.541Z","event":"section","name":"deleted-open-files","rc":"0","text":"COMMAND     PID USER   FD   TYPE DEVICE  SIZE/OFF NLINK NODE NAME\ndbus-brok  2493 dbus   12u   REG    0,1   2097152     0    4 /memfd:dbus-broker-log (deleted)\nsleep     44593 root    3w   REG    7,0 963072820     0   12 /var/lib/rl-drill/fill (deleted)"}
+{"ts":"2026-12-22T19:02:29.549Z","event":"section","name":"oom-kills","rc":"1","text":""}
+{"ts":"2026-12-22T19:02:29.557Z","event":"section","name":"top-memory","rc":"0","text":"    PID COMMAND           RSS\n   2936 k3s-server      1001428\n   8154 prometheus      511772\n   7408 grafana         359592\n   3006 containerd      196104\n   4297 kustomize-contr 98040\n   4723 source-controll 91596\n   6733 python          90524\n   6779 python          89932\n   4647 helm-controller 81776"}
+{"ts":"2026-12-22T19:02:29.568Z","event":"section","name":"clock","rc":"0","text":"System time     : 0.000001112 seconds slow of NTP time\nLeap status     : Normal"}
+{"ts":"2026-12-22T19:02:29.575Z","event":"section","name":"drill-unit","rc":"0","text":"active"}
+{"ts":"2026-12-22T19:02:29.577Z","event":"end","profile":"node"}

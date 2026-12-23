@@ -55,6 +55,11 @@ def test_table_has_median_and_range_per_drill_and_alert(tmp_path):
     assert rt.main(["--check"], root=root) == 0
 
 
+def test_a_small_negative_interval_is_shown_without_minus_zero():
+    assert rt.stat([-0.5, 7.3, 23.4]) == "7 (0–23)"
+    assert rt.stat([-4.4, 1.0]) == "-2 (-4–1)"
+
+
 def test_check_fails_when_out_of_date(tmp_path):
     root = setup(tmp_path, [])
     assert rt.main(["--check"], root=root) == 1

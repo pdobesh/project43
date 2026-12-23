@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "run": "2026-12-22-health-check-fail-1",
+  "drill": "health-check-fail",
+  "t_inject": "2026-12-22T18:16:42.346Z",
+  "killed_at": "2026-12-22T18:16:41Z",
+  "t_mitigated": "2026-12-22T18:18:37.610Z",
+  "mitigated_by": "mitigated",
+  "alerts": {
+    "AppPodRestarting": {
+      "pending": "2026-12-22T18:17:18.002Z",
+      "firing": "2026-12-22T18:18:18.002Z",
+      "resolved": "2026-12-22T18:21:16.000Z",
+      "resolved_from": "history",
+      "seconds": {
+        "inject_to_firing": 95.7,
+        "firing_to_mitigated": 19.6,
+        "mitigated_to_resolved": 158.4
+      },
+      "checked": {
+        "to_firing": 97.0,
+        "to_resolved": 158.4
+      }
+    }
+  },
+  "expected": {
+    "detection_seconds": {
+      "expected": 105,
+      "max": 180
+    },
+    "resolve_seconds": {
+      "expected": 180,
+      "max": 300
+    },
+    "detect_from": "killed",
+    "resolve_from": "mitigated"
+  },
+  "within_max": {
+    "detection": true,
+    "resolve": true
+  },
+  "detected": true,
+  "resolved_in_time": true,
+  "held_seconds": null,
+  "health_after_cleanup": true,
+  "leftovers_after_cleanup": "none",
+  "evidence": "results/evidence/2026-12-22-health-check-fail-1/"
+}

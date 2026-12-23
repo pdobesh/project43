@@ -1,0 +1,4 @@
+{"ts":"2026-12-23T08:20:58.279Z","event":"start","drill":"disk-full-visible","step":"verify"}
+{"ts":"2026-12-23T08:20:58.287Z","event":"state","drill":"disk-full-visible","injected":"false"}
+{"ts":"2026-12-23T08:20:58.929Z","event":"health","ok":"true","nodes_ready":"True","app_ready":"2/2","loadgen_ready":"1/1","flux_not_ready":"none","leftovers":"none"}
+{"ts":"2026-12-23T08:20:58.933Z","event":"end","drill":"disk-full-visible","step":"verify","rc":"0"}

@@ -1,0 +1,4 @@
+{"ts":"2026-12-23T09:47:27.236Z","event":"start","drill":"health-check-fail","step":"cleanup"}
+{"ts":"2026-12-23T09:47:27.647Z","event":"mitigated","drill":"health-check-fail","how":"flag-removed","pods":"none"}
+{"ts":"2026-12-23T09:47:29.168Z","event":"cleaned","drill":"health-check-fail","app_ready":"2/2"}
+{"ts":"2026-12-23T09:47:29.171Z","event":"end","drill":"health-check-fail","step":"cleanup","rc":"0"}
